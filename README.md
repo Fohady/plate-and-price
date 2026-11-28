@@ -6,7 +6,7 @@ protein you need, and plans a week or a month of meal prep against a budget.
 No accounts, no server, no analytics. One HTML file, one data file, and a service
 worker. Everything you log stays in your browser.
 
-**Live:** `https://shadielfares.github.io/plate-and-price/`
+**Live:** `https://fohady.github.io/plate-and-price/`
 
 ---
 
@@ -95,7 +95,7 @@ folder untouched.
 Without `gh`, create the repo on github.com and:
 
 ```sh
-git remote add origin git@github.com:shadielfares/plate-and-price.git
+git remote add origin git@github.com:fohady/plate-and-price.git
 git push -u origin main
 ```
 
