@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plate &amp; Price</title>
+<meta name="description" content="A halal food log that tracks nutrition and what it costs in CAD, works out your protein target, and plans meal prep against a budget.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Plate &amp; Price">
+<meta name="theme-color" content="#f6f7f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111613" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one-thumb mobile app — sticky day header, scrolling body, fixed bottom tab bar. */
+:root{
+  --bg:#f6f7f3; --surface:#ffffff; --surface-2:#eef0ea; --surface-3:#e4e8df;
+  --ink:#15201c; --ink-2:#5c6a64; --ink-3:#8b978f; --line:#dde1d8;
+  --accent:#1d6b57; --accent-soft:#e2efe9; --accent-ink:#14503f;
+  --cost:#a2561a; --cost-soft:#f7ece0;
+  --good:#2f7d4f; --warn:#9c6f0d; --over:#b23b2e; --on-accent:#ffffff;
+  --display:"Archivo",system-ui,sans-serif;
+  --body:"Public Sans",system-ui,-apple-system,sans-serif;
+  --r:14px; --r-sm:10px; --r-lg:20px;
+  --shadow:0 1px 2px rgba(21,32,28,.06),0 6px 20px rgba(21,32,28,.05);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#111613; --surface:#1a211c; --surface-2:#222b24; --surface-3:#2b352d;
+    --ink:#e9efe9; --ink-2:#9fada4; --ink-3:#7b8a81; --line:#2c352e;
+    --accent:#5fc2a3; --accent-soft:#1b3b31; --accent-ink:#9adcc4;
+    --cost:#e0a062; --cost-soft:#352718;
+    --good:#63c084; --warn:#d9ac3f; --over:#e8705f; --on-accent:#0d1a15;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111613; --surface:#1a211c; --surface-2:#222b24; --surface-3:#2b352d;
+  --ink:#e9efe9; --ink-2:#9fada4; --ink-3:#7b8a81; --line:#2c352e;
+  --accent:#5fc2a3; --accent-soft:#1b3b31; --accent-ink:#9adcc4;
+  --cost:#e0a062; --cost-soft:#352718;
+  --good:#63c084; --warn:#d9ac3f; --over:#e8705f; --on-accent:#0d1a15;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:var(--body); font-size:15px; line-height:1.5;
+  -webkit-font-smoothing:antialiased; overscroll-behavior-y:none;
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;letter-spacing:-.015em}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---- shell ---- */
+.app{display:flex;flex-direction:column;min-height:100%;max-width:560px;margin:0 auto;
+  padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.topbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(12px);border-bottom:1px solid var(--line);
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+.topbar-row{display:flex;align-items:center;gap:10px}
+.brand{font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:-.02em;flex:1;min-width:0}
+.brand span{color:var(--accent)}
+.iconbtn{width:34px;height:34px;border-radius:999px;display:grid;place-items:center;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);flex:none}
+.iconbtn:hover{color:var(--ink);border-color:var(--ink-3)}
+main{flex:1;padding:16px 16px 28px;display:flex;flex-direction:column;gap:14px}
+.view{display:none;flex-direction:column;gap:14px}
+.view.on{display:flex}
+
+/* ---- tab bar ---- */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;
+  background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.tabbar-inner{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 5px;border-radius:var(--r-sm);
+  color:var(--ink-3);font-size:10.5px;font-weight:500;letter-spacing:.01em}
+.tab svg{width:21px;height:21px;stroke-width:1.7}
+.tab[aria-current="page"]{color:var(--accent);background:var(--accent-soft)}
+
+/* ---- cards ---- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;box-shadow:var(--shadow)}
+.card.flush{padding:0;overflow:hidden}
+.card-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.card-head h2{font-size:14px;letter-spacing:.02em;text-transform:uppercase;color:var(--ink-2);font-weight:600}
+.card-head .sp{flex:1}
+.hint{color:var(--ink-3);font-size:12.5px}
+
+/* ---- day header ---- */
+.daynav{display:flex;align-items:center;gap:8px}
+.daynav .d{flex:1;text-align:center}
+.daynav .d b{display:block;font-family:var(--display);font-size:16px}
+.daynav .d i{font-style:normal;color:var(--ink-3);font-size:12px}
+
+/* ---- summary ---- */
+.summary{display:flex;gap:14px;align-items:center}
+.ring{position:relative;width:104px;height:104px;flex:none}
+.ring svg{transform:rotate(-90deg);display:block}
+.ring .lab{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.ring .lab b{font-family:var(--display);font-size:25px;line-height:1.05;letter-spacing:-.03em}
+.ring .lab i{font-style:normal;font-size:10.5px;color:var(--ink-3);letter-spacing:.04em;text-transform:uppercase}
+.sumright{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px}
+.spend{display:flex;align-items:baseline;gap:7px}
+.spend b{font-family:var(--display);font-size:24px;letter-spacing:-.03em;color:var(--cost)}
+.spend i{font-style:normal;font-size:12px;color:var(--ink-3)}
+.macros{display:flex;flex-direction:column;gap:7px}
+.macro{display:grid;grid-template-columns:40px 1fr auto;gap:8px;align-items:center;font-size:12px}
+.macro span:first-child{color:var(--ink-2);font-weight:500}
+.macro em{font-style:normal;color:var(--ink-3);font-size:11.5px}
+.bar{height:6px;border-radius:999px;background:var(--surface-3);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:999px;background:var(--accent);transition:width .25s ease}
+.bar.over i{background:var(--over)}
+.bar.cost i{background:var(--cost)}
+
+.minirow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.mini{text-align:center}
+.mini b{display:block;font-family:var(--display);font-size:15px}
+.mini i{font-style:normal;font-size:10.5px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em}
+
+/* ---- lists ---- */
+.rows{display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:11px;padding:11px 14px;border-top:1px solid var(--line);text-align:left;width:100%}
+.rows .row:first-child{border-top:0}
+.row:hover{background:var(--surface-2)}
+.row .body{flex:1;min-width:0}
+.row .body b{display:block;font-weight:500;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .body small{color:var(--ink-3);font-size:12px}
+.row .val{text-align:right;flex:none}
+.row .val b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+.row .val small{color:var(--cost);font-size:12px;font-variant-numeric:tabular-nums}
+.mealhead{display:flex;align-items:center;gap:8px;padding:9px 14px;background:var(--surface-2);
+  font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.mealhead .sp{flex:1}
+.mealhead span{font-variant-numeric:tabular-nums;color:var(--ink-3);letter-spacing:0;text-transform:none;font-weight:500}
+.del{color:var(--ink-3);padding:4px;border-radius:8px;flex:none}
+.del:hover{color:var(--over);background:var(--surface-3)}
+
+/* ---- controls ---- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:11px 15px;border-radius:var(--r-sm);
+  background:var(--accent);color:var(--on-accent);font-weight:600;font-size:14.5px;border:1px solid transparent}
+.btn:hover{filter:brightness(1.06)}
+.btn.ghost{background:var(--surface);border-color:var(--line);color:var(--ink)}
+.btn.ghost:hover{background:var(--surface-2);filter:none}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2)}
+input[type=text],input[type=number],input[type=search],select,textarea{
+  width:100%;padding:10px 12px;border-radius:var(--r-sm);border:1px solid var(--line);
+  background:var(--surface);font-size:15px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+textarea{min-height:110px;resize:vertical;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.search{position:relative}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--ink-3)}
+.search input{padding-left:35px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:1px 0}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);
+  font-size:12.5px;font-weight:500;color:var(--ink-2);white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+
+/* ---- recipe cards ---- */
+.rlist{display:flex;flex-direction:column;gap:10px}
+.rcard{display:flex;flex-direction:column;gap:9px;padding:13px 14px;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r);text-align:left;box-shadow:var(--shadow)}
+.rcard:hover{border-color:var(--accent)}
+.rcard .t{display:flex;align-items:baseline;gap:8px}
+.rcard .t b{font-family:var(--display);font-size:16px;letter-spacing:-.01em;flex:1}
+.rcard .t span{font-size:11.5px;color:var(--ink-3);flex:none}
+.stats{display:flex;gap:7px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:baseline;gap:4px;padding:3px 9px;border-radius:999px;
+  background:var(--surface-2);font-size:11.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.pill b{font-weight:600;color:var(--ink)}
+.pill.c{background:var(--cost-soft);color:var(--cost)}
+.pill.c b{color:var(--cost)}
+.pill.g{background:var(--accent-soft);color:var(--accent-ink)}
+.pill.g b{color:var(--accent-ink)}
+.tags{display:flex;gap:5px;flex-wrap:wrap}
+.tag{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3);
+  border:1px solid var(--line);border-radius:5px;padding:2px 6px}
+
+/* ---- sheet ---- */
+.scrim{position:fixed;inset:0;z-index:40;background:rgba(10,18,15,.45);backdrop-filter:blur(2px);
+  display:none;align-items:flex-end;justify-content:center}
+.scrim.on{display:flex}
+.sheet{width:100%;max-width:560px;max-height:88vh;overflow-y:auto;background:var(--bg);
+  border-radius:var(--r-lg) var(--r-lg) 0 0;border:1px solid var(--line);border-bottom:0;
+  padding:0 16px calc(20px + env(safe-area-inset-bottom));
+  animation:up .22s cubic-bezier(.22,1,.36,1)}
+@keyframes up{from{transform:translateY(14px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}.bar i{transition:none}}
+.sheet-head{position:sticky;top:0;background:var(--bg);padding:14px 0 10px;display:flex;align-items:flex-start;gap:10px;
+  border-bottom:1px solid var(--line);margin-bottom:14px;z-index:2}
+.sheet-head h2{font-size:19px;flex:1}
+.sheet-head p{margin:2px 0 0;font-size:12.5px;color:var(--ink-3)}
+.sheet-body{display:flex;flex-direction:column;gap:14px}
+.steps{display:flex;flex-direction:column;gap:11px;counter-reset:s;margin:0;padding:0;list-style:none}
+.steps li{counter-increment:s;display:grid;grid-template-columns:24px 1fr;gap:10px;font-size:14px;line-height:1.55}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:24px;height:24px;border-radius:999px;
+  background:var(--accent-soft);color:var(--accent-ink);font-size:11.5px;font-weight:700;font-family:var(--display)}
+.ing{display:grid;grid-template-columns:1fr auto auto;gap:10px;padding:8px 0;border-top:1px solid var(--line);
+  font-size:13.5px;align-items:baseline}
+.ing:first-child{border-top:0}
+.ing s{text-decoration:none;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.ing u{text-decoration:none;color:var(--cost);font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+.stepper{display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;background:var(--surface)}
+.stepper button{width:40px;height:38px;display:grid;place-items:center;color:var(--ink-2);font-size:18px}
+.stepper button:hover{background:var(--surface-2);color:var(--ink)}
+.stepper b{min-width:54px;text-align:center;font-variant-numeric:tabular-nums;font-size:14px}
+
+/* ---- chart ---- */
+.chart{position:relative;display:flex;align-items:flex-end;gap:3px;height:116px;padding-top:8px}
+.chart .cb{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:3px;align-items:center;min-width:0}
+.chart .cb i{display:block;width:100%;border-radius:3px 3px 0 0;background:var(--accent);opacity:.42;min-height:2px}
+.chart .cb.last i{opacity:1}
+.chart .cb.ov i{background:var(--over);opacity:.75}
+.chart .cb.ov.last i{opacity:1}
+.chart .cb u{text-decoration:none;font-size:9px;color:var(--ink-3);white-space:nowrap}
+.tline{position:absolute;left:0;right:0;border-top:1px dashed var(--ink-3);opacity:.65}
+.tline b{position:absolute;right:0;top:-15px;font-size:9.5px;color:var(--ink-3);background:var(--bg);padding:0 3px;font-weight:500}
+.legendrow{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);margin-top:6px}
+
+/* ---- misc ---- */
+.empty{text-align:center;padding:26px 18px;color:var(--ink-2)}
+.empty b{display:block;font-family:var(--display);font-size:16px;color:var(--ink);margin-bottom:5px}
+.empty p{margin:0 0 14px;font-size:13.5px}
+.notice{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:var(--r-sm);
+  background:var(--cost-soft);border:1px solid color-mix(in srgb,var(--cost) 28%,transparent);font-size:12.5px;color:var(--ink)}
+.notice .sp{flex:1}
+.notice button{font-weight:600;color:var(--cost);text-decoration:underline;flex:none;font-size:12.5px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:60;
+  background:var(--ink);color:var(--bg);padding:9px 15px;border-radius:999px;font-size:13.5px;font-weight:500;
+  box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:88vw;text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(-4px)}
+.srch-cat{padding:7px 14px 5px;font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--ink-3);background:var(--surface-2);border-top:1px solid var(--line)}
+.scroller{max-height:58vh;overflow-y:auto}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13.5px}
+.kv:first-child{border-top:0}
+.kv b{font-variant-numeric:tabular-nums}
+.price{width:88px;flex:none;text-align:right;padding:7px 9px;font-size:13.5px;font-variant-numeric:tabular-nums}
+.foot{text-align:center;font-size:11.5px;color:var(--ink-3);padding:4px 0 0;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">Plate <span>&amp;</span> Price</div>
+      <button class="iconbtn" id="pantryBtn" title="Pantry prices" aria-label="Pantry prices">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17"><path d="M4 8h16v12H4zM4 8l1.5-4h13L20 8M9 12h6"/></svg>
+      </button>
+      <button class="iconbtn" id="themeBtn" title="Switch theme" aria-label="Switch theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19"/></svg>
+      </button>
+      <button class="iconbtn" id="helpBtn" title="About this app" aria-label="About this app">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .9-1 1.6v.3"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="view on" id="v-today" aria-label="Today"></section>
+    <section class="view" id="v-log" aria-label="Add food"></section>
+    <section class="view" id="v-recipes" aria-label="Recipes"></section>
+    <section class="view" id="v-plan" aria-label="Plan"></section>
+    <section class="view" id="v-pantry" aria-label="Pantry"></section>
+    <section class="view" id="v-insights" aria-label="Insights"></section>
+  </main>
+</div>
+
+<nav class="tabbar" aria-label="Sections">
+  <div class="tabbar-inner" id="tabs">
+    <button class="tab" data-tab="today" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2.2"/></svg>Today</button>
+    <button class="tab" data-tab="log">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add</button>
+    <button class="tab" data-tab="recipes">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M7 3v8a2.5 2.5 0 0 0 5 0V3M9.5 11v10"/><path d="M16.5 3c-1.4 1.6-2 3.4-2 5.4 0 1.5.7 2.6 2 2.6s2-1.1 2-2.6c0-2-.6-3.8-2-5.4zM16.5 11.5V21"/></svg>Recipes</button>
+    <button class="tab" data-tab="plan">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 4h6v3H9zM5 7h14v14H5z"/><path d="M9 12h6M9 16h4"/></svg>Plan</button>
+    <button class="tab" data-tab="insights">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V10M10 20V4M16 20v-7M22 20H3"/></svg>Insights</button>
+  </div>
+</nav>
+
+<div class="scrim" id="scrim"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script>
+"use strict";
+/* ========== data ========== */
+const SEED = window.PLATE_DATA;
+const MEALS = ["Breakfast","Lunch","Dinner","Snack"];
+const DEFAULTS = {
+  v: 2, entries: [], custom: [], prices: {},
+  targets: { kcal: 2200, protein: 140, carbs: 250, fat: 75, budget: 21 },
+  body: { weightKg: 75, unit: "kg", activity: "lifting", basis: "current", goalKg: 0 },
+  plan: { budget: 120, days: 7, perDay: 2 },
+  seeded: false, migrated: false
+};
+const LS = "plate-and-price-v1";
+let S = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(LS);
+    if (raw) return migrate(Object.assign({}, DEFAULTS, JSON.parse(raw)));
+  } catch (e) { /* storage unavailable — run in memory */ }
+  return JSON.parse(JSON.stringify(DEFAULTS));
+}
+/* v1 priced everything in USD. Convert what the user already had so their
+   history stays comparable; new prices come from the CAD library. */
+function migrate(s) {
+  if ((s.v || 1) < 2) {
+    const FX = 1.38;
+    const conv = v => Math.round((v || 0) * FX * 100) / 100;
+    for (const e of s.entries) e.pricePerKg = conv(e.pricePerKg);
+    for (const k of Object.keys(s.prices)) s.prices[k] = conv(s.prices[k]);
+    for (const c of s.custom) c.pricePerKg = conv(c.pricePerKg);
+    s.targets.budget = Math.round(s.targets.budget * FX);
+    s.v = 2; s.migrated = true;
+  }
+  if (!s.body) s.body = JSON.parse(JSON.stringify(DEFAULTS.body));
+  if (!s.plan) s.plan = JSON.parse(JSON.stringify(DEFAULTS.plan));
+  return s;
+}
+function save() {
+  try { localStorage.setItem(LS, JSON.stringify(S)); }
+  catch (e) { toast("Couldn't save — this browser is blocking storage"); }
+}
+
+/* ========== food index ========== */
+let FOODS = {};
+function reindex() {
+  FOODS = {};
+  for (const f of SEED.foods) FOODS[f.id] = Object.assign({}, f, { seed: true });
+  for (const f of S.custom) FOODS[f.id] = Object.assign({}, f, { seed: false });
+  for (const [id, p] of Object.entries(S.prices)) if (FOODS[id]) FOODS[id].pricePerKg = p;
+}
+reindex();
+const allFoods = () => Object.values(FOODS);
+const CATS = ["Meat & seafood","Eggs & dairy","Plant protein","Nuts & seeds","Grains & starches","Vegetables","Fruit","Fats & oils","Pantry & sauces","Herbs & spices","Your foods"];
+
+/* ========== maths ========== */
+const NUT = ["kcal","protein","carbs","fat","fiber","sugar","sodium"];
+function scale(food, grams) {
+  const o = { cost: (food.pricePerKg || 0) * grams / 1000 };
+  for (const k of NUT) o[k] = (food[k] || 0) * grams / 100;
+  return o;
+}
+function entryTotals(e) {
+  const f = FOODS[e.foodId];
+  if (!f) return { kcal:0,protein:0,carbs:0,fat:0,fiber:0,sugar:0,sodium:0,cost:0 };
+  const o = scale(f, e.grams);
+  o.cost = (e.pricePerKg != null ? e.pricePerKg : f.pricePerKg || 0) * e.grams / 1000;
+  return o;
+}
+function sumTotals(list) {
+  const t = { kcal:0,protein:0,carbs:0,fat:0,fiber:0,sugar:0,sodium:0,cost:0 };
+  for (const e of list) { const o = entryTotals(e); for (const k in t) t[k] += o[k]; }
+  return t;
+}
+function recipeTotals(r) {
+  const t = { kcal:0,protein:0,carbs:0,fat:0,fiber:0,sugar:0,sodium:0,cost:0 };
+  let unknown = 0;
+  for (const i of r.ingredients) {
+    const f = FOODS[i.food];
+    if (!f) { unknown++; continue; }
+    const o = scale(f, i.grams);
+    for (const k in t) t[k] += o[k];
+  }
+  return { per: mapv(t, v => v / r.servings), total: t, unknown };
+}
+const mapv = (o, fn) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fn(v)]));
+
+/* ========== dates & formatting ========== */
+const pad = n => String(n).padStart(2, "0");
+const iso = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const parseISO = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const TODAY = iso(new Date());
+let day = TODAY;
+function shiftDay(n) { const d = parseISO(day); d.setDate(d.getDate() + n); day = iso(d); }
+function dayLabel(s) {
+  if (s === TODAY) return "Today";
+  const d = parseISO(s), t = parseISO(TODAY), diff = Math.round((d - t) / 864e5);
+  if (diff === -1) return "Yesterday";
+  if (diff === 1) return "Tomorrow";
+  return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+const money = n => "$" + (n < 0 ? 0 : n).toFixed(2);
+const r0 = n => Math.round(n).toLocaleString();
+const r1 = n => (Math.round(n * 10) / 10).toLocaleString();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const gramsLabel = g => g >= 1000 ? (g / 1000).toFixed(g % 1000 ? 2 : 1).replace(/\.0$/,"") + " kg" : Math.round(g) + " g";
+
+/* ========== shell ========== */
+const VIEWS = { today: renderToday, log: renderLog, recipes: renderRecipes, plan: renderPlan,
+                pantry: renderPantry, insights: renderInsights };
+const VALID = Object.keys(VIEWS);
+let tab = "today";
+
+function go(name, push) {
+  if (!VALID.includes(name)) name = "today";
+  tab = name;
+  for (const t of document.querySelectorAll(".tab"))
+    t.setAttribute("aria-current", t.dataset.tab === name ? "page" : "false");
+  document.getElementById("pantryBtn").setAttribute("aria-current", name === "pantry" ? "page" : "false");
+  for (const v of document.querySelectorAll(".view")) v.classList.toggle("on", v.id === "v-" + name);
+  if (push && location.hash.slice(1) !== name) location.hash = name;
+  VIEWS[name]();
+  window.scrollTo(0, 0);
+}
+document.getElementById("tabs").addEventListener("click", e => {
+  const b = e.target.closest(".tab"); if (b) go(b.dataset.tab, true);
+});
+window.addEventListener("hashchange", () => go(location.hash.slice(1) || "today", false));
+
+/* theme */
+const THEME_KEY = "plate-and-price-theme";
+try { const t = localStorage.getItem(THEME_KEY); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const cur = document.documentElement.dataset.theme
+    || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+});
+
+/* toast */
+let toastT;
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.classList.add("on");
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 2200);
+}
+
+/* sheet */
+const scrim = document.getElementById("scrim"), sheetEl = document.getElementById("sheet");
+function sheet(title, sub, html) {
+  sheetEl.innerHTML =
+    '<div class="sheet-head"><div style="flex:1;min-width:0"><h2>' + esc(title) + "</h2>" +
+    (sub ? "<p>" + esc(sub) + "</p>" : "") + '</div><button class="iconbtn" data-close aria-label="Close">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="16" height="16"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
+    '</button></div><div class="sheet-body">' + html + "</div>";
+  scrim.classList.add("on");
+}
+function closeSheet() { stopScanner(); scrim.classList.remove("on"); sheetEl.innerHTML = ""; }
+scrim.addEventListener("click", e => { if (e.target === scrim || e.target.closest("[data-close]")) closeSheet(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && scrim.classList.contains("on")) closeSheet(); });
+
+/* ========== first run: clearly-marked example day ========== */
+if (!S.seeded) {
+  S.seeded = true;
+  S.entries = [
+    mkEntry(TODAY, "Breakfast", "oats", 60, true),
+    mkEntry(TODAY, "Breakfast", "milk_skim", 200, true),
+    mkEntry(TODAY, "Breakfast", "banana", 118, true),
+    mkEntry(TODAY, "Lunch", "chicken_breast", 180, true),
+    mkEntry(TODAY, "Lunch", "rice_brown_dry", 75, true),
+    mkEntry(TODAY, "Lunch", "broccoli", 150, true),
+    mkEntry(TODAY, "Snack", "greek_yogurt", 170, true),
+    mkEntry(TODAY, "Snack", "almonds", 28, true)
+  ];
+  save();
+}
+function mkEntry(date, meal, foodId, grams, sample) {
+  const f = FOODS[foodId];
+  return { id: "e" + Math.random().toString(36).slice(2, 10), date, meal, foodId, grams,
+           name: f ? f.name : "Unknown food",
+           pricePerKg: f ? f.pricePerKg : 0, sample: !!sample || undefined };
+}
+const hasSamples = () => S.entries.some(e => e.sample);
+
+/* ========== TODAY ========== */
+function renderToday() {
+  const list = S.entries.filter(e => e.date === day);
+  const t = sumTotals(list), tg = S.targets;
+  const el = document.getElementById("v-today");
+  let html = "";
+
+  html += '<div class="card"><div class="daynav">' +
+    '<button class="iconbtn" data-day="-1" aria-label="Previous day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="16" height="16"><path d="M14 6l-6 6 6 6"/></svg></button>' +
+    '<div class="d"><b>' + esc(dayLabel(day)) + "</b><i>" +
+      esc(parseISO(day).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })) + "</i></div>" +
+    '<button class="iconbtn" data-day="1" aria-label="Next day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="16" height="16"><path d="M10 6l6 6-6 6"/></svg></button>' +
+    "</div></div>";
+
+  if (S.migrated) html +=
+    '<div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.3" r=".9" fill="currentColor" stroke="none"/></svg>' +
+    '<span class="sp">Prices are in Canadian dollars now. Anything logged before was converted at 1.38, so check a price or two in Pantry.</span>' +
+    '<button data-act="clear-migrated">Got it</button></div>';
+
+  if (hasSamples()) html +=
+    '<div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.3" r=".9" fill="currentColor" stroke="none"/></svg>' +
+    '<span class="sp">This day is filled with example entries so you can see how it works.</span>' +
+    '<button data-act="clear-samples">Clear them</button></div>';
+
+  const pctK = tg.kcal ? t.kcal / tg.kcal : 0;
+  const C = 2 * Math.PI * 44;
+  html += '<div class="card"><div class="summary">' +
+    '<div class="ring"><svg width="104" height="104" viewBox="0 0 104 104">' +
+      '<circle cx="52" cy="52" r="44" fill="none" stroke="var(--surface-3)" stroke-width="11"/>' +
+      '<circle cx="52" cy="52" r="44" fill="none" stroke="' + (pctK > 1 ? "var(--over)" : "var(--accent)") +
+        '" stroke-width="11" stroke-linecap="round" stroke-dasharray="' + C +
+        '" stroke-dashoffset="' + (C * (1 - Math.min(pctK, 1))) + '"/>' +
+      '</svg><div class="lab"><b class="num">' + r0(t.kcal) + "</b><i>of " + r0(tg.kcal) + " kcal</i></div></div>" +
+    '<div class="sumright">' +
+      '<div class="spend"><b class="num">' + money(t.cost) + "</b><i>CAD, of " + money(tg.budget) + " today</i></div>" +
+      '<div class="bar cost' + (t.cost > tg.budget ? " over" : "") + '"><i style="width:' +
+        Math.min(100, tg.budget ? t.cost / tg.budget * 100 : 0) + '%"></i></div>' +
+      '<div class="macros">' + macroBar("Protein", t.protein, tg.protein) +
+        macroBar("Carbs", t.carbs, tg.carbs) + macroBar("Fat", t.fat, tg.fat) + "</div>" +
+    "</div></div>" +
+    '<div class="minirow">' +
+      mini(r1(t.fiber) + " g", "Fiber") + mini(r1(t.sugar) + " g", "Sugar") +
+      mini(r0(t.sodium) + " mg", "Sodium") + "</div></div>";
+
+  if (!list.length) {
+    html += '<div class="card"><div class="empty"><b>Nothing logged yet</b>' +
+      "<p>Search the library of " + SEED.foods.length + " foods, or log a serving straight from a recipe.</p>" +
+      '<button class="btn" data-act="tab-log">Add your first food</button></div></div>';
+  } else {
+    html += '<div class="card flush">';
+    for (const m of MEALS) {
+      const rows = list.filter(e => e.meal === m);
+      if (!rows.length) continue;
+      const mt = sumTotals(rows);
+      html += '<div class="mealhead">' + m + '<div class="sp"></div><span>' + r0(mt.kcal) + " kcal · " + money(mt.cost) + "</span></div>";
+      html += '<div class="rows">';
+      for (const e of rows) {
+        const f = FOODS[e.foodId], o = entryTotals(e);
+        html += '<div class="row"><div class="body"><b>' + esc(f ? f.name : (e.name || "Unknown food")) + "</b><small>" +
+          gramsLabel(e.grams) + (f && f.servingG ? " · " + r1(e.grams / f.servingG) + " × " + esc(f.servingLabel) : "") +
+          "</small></div><div class=\"val\"><b>" + r0(o.kcal) + " kcal</b><small>" + money(o.cost) + "</small></div>" +
+          '<button class="del" data-del="' + e.id + '" aria-label="Remove ' + esc(f ? f.name : "entry") + '">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="16" height="16"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>';
+      }
+      html += "</div>";
+    }
+    html += "</div>";
+    html += '<button class="btn wide" data-act="tab-log">Add another food</button>';
+  }
+  el.innerHTML = html;
+}
+function macroBar(name, val, target) {
+  const pct = target ? Math.min(100, val / target * 100) : 0;
+  return '<div class="macro"><span>' + name + '</span><div class="bar' + (target && val > target ? " over" : "") +
+    '"><i style="width:' + pct + '%"></i></div><em class="num">' + r0(val) + "/" + r0(target) + " g</em></div>";
+}
+const mini = (v, l) => '<div class="mini"><b class="num">' + v + "</b><i>" + l + "</i></div>";
+
+/* ========== ADD FOOD ========== */
+let logQuery = "";
+function renderLog() {
+  const el = document.getElementById("v-log");
+  el.innerHTML =
+    '<div class="card"><div class="card-head"><h2>Add to ' + esc(dayLabel(day).toLowerCase()) + '</h2><div class="sp"></div>' +
+      '<span class="hint">' + allFoods().length + " foods</span></div>" +
+    '<div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
+      '<input type="search" id="q" placeholder="Search foods, or type a barcode" value="' + esc(logQuery) +
+      '" autocomplete="off" autocapitalize="none" spellcheck="false"></div>' +
+    '<button class="btn wide" style="margin-top:10px" data-act="scan">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="17" height="17"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10.5 8v8M14 8v8M17 8v8"/></svg>' +
+      'Scan a barcode</button>' +
+    '<p class="hint" style="margin:9px 0 0">A scanned product is looked up in Open Food Facts once, then saved to your pantry so it works offline afterwards.</p></div>' +
+    '<div class="card flush"><div class="scroller" id="results"></div></div>';
+  const q = document.getElementById("q");
+  q.addEventListener("input", () => { logQuery = q.value; drawResults(); });
+  drawResults();
+}
+function drawResults() {
+  const box = document.getElementById("results");
+  if (!box) return;
+  const raw = logQuery.trim(), ql = raw.toLowerCase();
+  let items;
+  if (/^\d{6,}$/.test(raw)) {
+    items = allFoods().filter(f => f.barcode === raw);
+    if (!items.length) {
+      box.innerHTML = '<div class="empty"><b>Not in your pantry yet</b>' +
+        "<p>Look " + esc(raw) + " up in Open Food Facts, and it gets saved here for next time.</p>" +
+        '<button class="btn" data-act="lookup-typed" data-code="' + esc(raw) + '">Look it up</button></div>';
+      return;
+    }
+  } else if (!ql) {
+    const recent = [];
+    for (let i = S.entries.length - 1; i >= 0 && recent.length < 10; i--) {
+      const f = FOODS[S.entries[i].foodId];
+      if (f && !recent.includes(f)) recent.push(f);
+    }
+    items = recent.length ? recent : allFoods().slice(0, 14);
+    box.innerHTML = '<div class="srch-cat">' + (recent.length ? "Recent" : "Common foods") + "</div>" + items.map(foodRow).join("");
+    return;
+  } else {
+    items = allFoods().filter(f => f.name.toLowerCase().includes(ql) || f.category.toLowerCase().includes(ql));
+    items.sort((a, b) => a.name.toLowerCase().indexOf(ql) - b.name.toLowerCase().indexOf(ql) || a.name.localeCompare(b.name));
+  }
+  if (!items.length) {
+    box.innerHTML = '<div class="empty"><b>Nothing matched &ldquo;' + esc(raw) + '&rdquo;</b>' +
+      "<p>You can add it yourself with its own nutrition and price.</p>" +
+      '<button class="btn ghost" data-act="new-food">Add your own food</button></div>';
+    return;
+  }
+  let html = "", lastCat = "";
+  for (const f of items.slice(0, 80)) {
+    if (f.category !== lastCat) { html += '<div class="srch-cat">' + esc(f.category) + "</div>"; lastCat = f.category; }
+    html += foodRow(f);
+  }
+  box.innerHTML = html;
+}
+function foodRow(f) {
+  const s = scale(f, f.servingG || 100);
+  return '<button class="row" data-food="' + esc(f.id) + '"><div class="body"><b>' + esc(f.name) + "</b><small>" +
+    esc(f.servingLabel || "100 g") + " · " + r0(s.kcal) + " kcal · " + r1(s.protein) + " g protein</small></div>" +
+    '<div class="val"><b>' + money(s.cost) + '</b><small>' + money(f.pricePerKg) + "/kg</small></div></button>";
+}
+
+/* amount sheet */
+function openAmount(foodId) {
+  const f = FOODS[foodId]; if (!f) return;
+  const unit = f.servingG || 100;
+  sheet(f.name, f.category + " · " + money(f.pricePerKg) + " per kg",
+    '<div class="field"><label for="amt">Amount in grams</label>' +
+      '<input type="number" id="amt" min="1" max="5000" step="1" value="' + unit + '" inputmode="numeric"></div>' +
+    '<div class="chips" id="quick">' +
+      [0.5, 1, 1.5, 2, 3].map(m => '<button class="chip" data-mult="' + m + '">' + (m === 1 ? "1 " : m + " × ") +
+        esc(f.servingLabel || "100 g") + "</button>").join("") + "</div>" +
+    '<div class="field"><label for="meal">Meal</label><select id="meal">' +
+      MEALS.map(m => '<option' + (m === suggestMeal() ? " selected" : "") + ">" + m + "</option>").join("") + "</select></div>" +
+    '<div class="card" id="preview"></div>' +
+    '<button class="btn wide" data-act="confirm-add" data-food="' + esc(f.id) + '">Add to ' + esc(dayLabel(day).toLowerCase()) + "</button>");
+  const amt = document.getElementById("amt");
+  const upd = () => {
+    const g = Math.max(0, +amt.value || 0), o = scale(f, g);
+    document.getElementById("preview").innerHTML =
+      '<div class="kv"><span>Calories</span><b>' + r0(o.kcal) + " kcal</b></div>" +
+      '<div class="kv"><span>Protein / carbs / fat</span><b>' + r1(o.protein) + " / " + r1(o.carbs) + " / " + r1(o.fat) + " g</b></div>" +
+      '<div class="kv"><span>Fiber / sugar</span><b>' + r1(o.fiber) + " / " + r1(o.sugar) + " g</b></div>" +
+      '<div class="kv"><span>Sodium</span><b>' + r0(o.sodium) + " mg</b></div>" +
+      '<div class="kv"><span>Cost</span><b style="color:var(--cost)">' + money(o.cost) + "</b></div>";
+  };
+  amt.addEventListener("input", upd); upd();
+  document.getElementById("quick").addEventListener("click", e => {
+    const b = e.target.closest("[data-mult]"); if (!b) return;
+    amt.value = Math.round(unit * +b.dataset.mult); upd();
+  });
+}
+function suggestMeal() {
+  const h = new Date().getHours();
+  return h < 11 ? "Breakfast" : h < 15 ? "Lunch" : h < 21 ? "Dinner" : "Snack";
+}
+
+/* ========== RECIPES ========== */
+let rFilter = { cuisine: "All", tag: "All", q: "", sort: "name" };
+function renderRecipes() {
+  const el = document.getElementById("v-recipes");
+  const cuisines = ["All"].concat([...new Set(SEED.recipes.map(r => r.cuisine))].sort());
+  const tags = ["All"].concat([...new Set(SEED.recipes.flatMap(r => r.tags))].sort());
+  el.innerHTML =
+    '<div class="card"><div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
+      '<input type="search" id="rq" placeholder="Search ' + SEED.recipes.length + ' recipes or an ingredient" value="' + esc(rFilter.q) + '" autocomplete="off"></div>' +
+    '<div class="chips" style="margin-top:10px">' + cuisines.map(c =>
+      '<button class="chip" data-cuisine="' + esc(c) + '" aria-pressed="' + (rFilter.cuisine === c) + '">' + esc(c) + "</button>").join("") + "</div>" +
+    '<div class="chips" style="margin-top:7px">' + tags.map(t =>
+      '<button class="chip" data-tag="' + esc(t) + '" aria-pressed="' + (rFilter.tag === t) + '">' + esc(t) + "</button>").join("") + "</div>" +
+    '<div class="chips" style="margin-top:7px">' + [["name","A–Z"],["cost","Cheapest"],["protein","Most protein"],["kcal","Fewest calories"],["time","Quickest"]].map(([k, l]) =>
+      '<button class="chip" data-sort="' + k + '" aria-pressed="' + (rFilter.sort === k) + '">' + l + "</button>").join("") + "</div>" +
+    '<button class="btn ghost wide" style="margin-top:11px" data-act="open-picker">Build a shopping list from several recipes</button></div>' +
+    '<div class="rlist" id="rlist"></div>';
+  document.getElementById("rq").addEventListener("input", e => { rFilter.q = e.target.value; drawRecipes(); });
+  drawRecipes();
+}
+function drawRecipes() {
+  const box = document.getElementById("rlist"); if (!box) return;
+  const ql = rFilter.q.trim().toLowerCase();
+  let list = SEED.recipes.filter(r => {
+    if (rFilter.cuisine !== "All" && r.cuisine !== rFilter.cuisine) return false;
+    if (rFilter.tag !== "All" && !r.tags.includes(rFilter.tag)) return false;
+    if (!ql) return true;
+    if (r.name.toLowerCase().includes(ql)) return true;
+    return r.ingredients.some(i => FOODS[i.food] && FOODS[i.food].name.toLowerCase().includes(ql));
+  }).map(r => ({ r, t: recipeTotals(r).per }));
+  const s = rFilter.sort;
+  list.sort((a, b) =>
+    s === "cost" ? a.t.cost - b.t.cost :
+    s === "protein" ? b.t.protein - a.t.protein :
+    s === "kcal" ? a.t.kcal - b.t.kcal :
+    s === "time" ? a.r.minutes - b.r.minutes :
+    a.r.name.localeCompare(b.r.name));
+  if (!list.length) {
+    box.innerHTML = '<div class="card"><div class="empty"><b>No recipes match those filters</b><p>Try clearing the cuisine or tag.</p></div></div>';
+    return;
+  }
+  box.innerHTML = list.map(({ r, t }) =>
+    '<button class="rcard" data-recipe="' + esc(r.id) + '">' +
+      '<div class="t"><b>' + esc(r.name) + "</b><span>" + esc(r.cuisine) + " · " + r.minutes + " min</span></div>" +
+      '<div class="stats">' +
+        '<span class="pill c"><b>' + money(t.cost) + "</b> a serving</span>" +
+        '<span class="pill"><b>' + r0(t.kcal) + "</b> kcal</span>" +
+        '<span class="pill g"><b>' + r0(t.protein) + "</b> g protein</span>" +
+        '<span class="pill"><b>' + r.servings + "</b> servings</span></div>" +
+      '<div class="tags">' + r.tags.map(x => '<span class="tag">' + esc(x) + "</span>").join("") + "</div>" +
+    "</button>").join("");
+}
+let sheetServings = 0;
+function openRecipe(id) {
+  const r = SEED.recipes.find(x => x.id === id); if (!r) return;
+  sheetServings = r.servings;
+  drawRecipeSheet(r);
+}
+function drawRecipeSheet(r) {
+  const f = sheetServings / r.servings, tt = recipeTotals(r), per = tt.per;
+  const ings = r.ingredients.map(i => {
+    const fd = FOODS[i.food], g = i.grams * f;
+    return '<div class="ing"><span>' + esc(fd ? fd.name : i.food) + "</span><s>" + gramsLabel(g) + "</s><u>" +
+      money(fd ? (fd.pricePerKg || 0) * g / 1000 : 0) + "</u></div>";
+  }).join("");
+  sheet(r.name, r.cuisine + " · " + r.minutes + " minutes · " + r.tags.join(", "),
+    '<div class="card"><div class="card-head"><h2>Per serving</h2></div>' +
+      '<div class="kv"><span>Calories</span><b>' + r0(per.kcal) + " kcal</b></div>" +
+      '<div class="kv"><span>Protein / carbs / fat</span><b>' + r1(per.protein) + " / " + r1(per.carbs) + " / " + r1(per.fat) + " g</b></div>" +
+      '<div class="kv"><span>Fiber / sugar</span><b>' + r1(per.fiber) + " / " + r1(per.sugar) + " g</b></div>" +
+      '<div class="kv"><span>Sodium</span><b>' + r0(per.sodium) + " mg</b></div>" +
+      '<div class="kv"><span>Cost</span><b style="color:var(--cost)">' + money(per.cost) + "</b></div>" +
+      '<div class="kv"><span>Cost per 100 g protein</span><b style="color:var(--cost)">' +
+        (per.protein > 0 ? money(per.cost / per.protein * 100) : "—") + "</b></div></div>" +
+    '<div class="card"><div class="card-head"><h2>Ingredients</h2><div class="sp"></div>' +
+      '<span class="hint">' + money(tt.total.cost * f) + " total</span></div>" +
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">' +
+        '<span class="hint" style="flex:1">Scale to</span><div class="stepper">' +
+        '<button data-serv="-1" aria-label="Fewer servings">−</button><b class="num">' + sheetServings + " srv</b>" +
+        '<button data-serv="1" aria-label="More servings">+</button></div></div>' +
+      ings + "</div>" +
+    '<div class="card"><div class="card-head"><h2>Method</h2></div><ol class="steps">' +
+      r.steps.map(s => "<li>" + esc(s) + "</li>").join("") + "</ol></div>" +
+    '<div class="grid2"><button class="btn" data-act="log-recipe" data-recipe="' + esc(r.id) + '">Log one serving</button>' +
+      '<button class="btn ghost" data-act="copy-list" data-recipe="' + esc(r.id) + '">Copy shopping list</button></div>');
+  sheetEl.querySelectorAll("[data-serv]").forEach(b => b.addEventListener("click", () => {
+    sheetServings = Math.max(1, Math.min(40, sheetServings + +b.dataset.serv));
+    drawRecipeSheet(r);
+  }));
+}
+
+/* ========== PANTRY ========== */
+let pq = "";
+function renderPantry() {
+  const el = document.getElementById("v-pantry");
+  el.innerHTML =
+    '<div class="card"><div class="card-head"><h2>Pantry prices</h2></div>' +
+    '<p class="hint" style="margin:0 0 11px">Prices are Canadian dollars per kilogram, estimated for a Toronto grocery run. Costs everywhere in the app come from them. Change one and every recipe reprices itself. Entries you have already logged keep the price they were logged at.</p>' +
+    '<div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
+      '<input type="search" id="pq" placeholder="Search your pantry" value="' + esc(pq) + '" autocomplete="off"></div>' +
+    '<div class="grid2" style="margin-top:11px"><button class="btn" data-act="new-food">Add your own food</button>' +
+      '<button class="btn ghost" data-act="reset-prices">Reset prices</button></div></div>' +
+    '<div class="card flush"><div class="scroller" id="plist"></div></div>';
+  document.getElementById("pq").addEventListener("input", e => { pq = e.target.value; drawPantry(); });
+  drawPantry();
+}
+function drawPantry() {
+  const box = document.getElementById("plist"); if (!box) return;
+  const ql = pq.trim().toLowerCase();
+  const items = allFoods().filter(f => !ql || f.name.toLowerCase().includes(ql) || f.category.toLowerCase().includes(ql));
+  const order = c => { const i = CATS.indexOf(c); return i < 0 ? 99 : i; };
+  items.sort((a, b) => (a.seed ? order(a.category) : -1) - (b.seed ? order(b.category) : -1) || a.name.localeCompare(b.name));
+  let html = "", last = "";
+  for (const f of items) {
+    const cat = f.seed ? f.category : "Your foods";
+    if (cat !== last) { html += '<div class="srch-cat">' + esc(cat) + "</div>"; last = cat; }
+    const edited = S.prices[f.id] != null;
+    html += '<div class="row"><div class="body"><b>' + esc(f.name) + "</b><small>" + r0(f.kcal) + " kcal / 100 g" +
+      (edited ? " · price edited" : "") + (f.barcode ? " · " + esc(f.barcode) : "") + "</small></div>" +
+      '<input class="price" type="number" min="0" step="0.05" value="' + (f.pricePerKg || 0).toFixed(2) +
+        '" data-price="' + esc(f.id) + '" aria-label="Price per kg for ' + esc(f.name) + '" inputmode="decimal">' +
+      '<span class="hint" style="flex:none">/kg</span>' +
+      (f.seed ? "" : '<button class="del" data-delfood="' + esc(f.id) + '" aria-label="Delete ' + esc(f.name) +
+        '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="16" height="16"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button>') +
+      "</div>";
+  }
+  box.innerHTML = html || '<div class="empty"><b>Nothing here</b><p>Try another search.</p></div>';
+  box.querySelectorAll("[data-price]").forEach(inp => inp.addEventListener("change", () => {
+    const v = Math.max(0, +inp.value || 0);
+    S.prices[inp.dataset.price] = v;
+    const own = S.custom.find(c => c.id === inp.dataset.price);
+    if (own) own.pricePerKg = v;
+    save(); reindex(); toast("Price updated");
+  }));
+}
+function openNewFood() {
+  const f = n => '<div class="field"><label for="n-' + n[0] + '">' + n[1] + '</label><input type="number" id="n-' + n[0] +
+    '" min="0" step="0.1" value="0" inputmode="decimal"></div>';
+  sheet("Add your own food", "Per 100 g, the way a label states it",
+    '<div class="field"><label for="n-name">Name</label><input type="text" id="n-name" placeholder="Oat milk, barista edition"></div>' +
+    '<div class="field"><label for="n-cat">Category</label><select id="n-cat">' +
+      CATS.map(c => "<option>" + esc(c) + "</option>").join("") + "</select></div>" +
+    '<div class="grid3">' + [["kcal","Calories"],["protein","Protein g"],["carbs","Carbs g"]].map(f).join("") + "</div>" +
+    '<div class="grid3">' + [["fat","Fat g"],["fiber","Fiber g"],["sugar","Sugar g"]].map(f).join("") + "</div>" +
+    '<div class="grid3">' + [["sodium","Sodium mg"],["price","Price /kg"],["serving","Serving g"]].map(f).join("") + "</div>" +
+    '<div class="field"><label for="n-bar">Barcode (optional)</label><input type="text" id="n-bar" inputmode="numeric" placeholder="Find it later by typing these digits"></div>' +
+    '<button class="btn wide" data-act="save-food">Save to pantry</button>');
+  document.getElementById("n-cat").value = "Your foods";
+  document.getElementById("n-serving").value = 100;
+}
+
+/* ========== INSIGHTS ========== */
+let range = 7;
+function renderInsights() {
+  const el = document.getElementById("v-insights");
+  const days = [];
+  for (let i = range - 1; i >= 0; i--) { const d = parseISO(TODAY); d.setDate(d.getDate() - i); days.push(iso(d)); }
+  const per = days.map(d => ({ d, t: sumTotals(S.entries.filter(e => e.date === d)) }));
+  const logged = per.filter(p => p.t.kcal > 0);
+  const n = logged.length || 1;
+  const tot = per.reduce((a, p) => { for (const k in a) a[k] += p.t[k]; return a; },
+    { kcal:0,protein:0,carbs:0,fat:0,fiber:0,sugar:0,sodium:0,cost:0 });
+  const maxK = Math.max(S.targets.kcal, ...per.map(p => p.t.kcal), 1);
+
+  let html = '<div class="card"><div class="card-head"><h2>Last ' + range + " days</h2><div class=\"sp\"></div>" +
+    '<span class="hint">' + logged.length + " day" + (logged.length === 1 ? "" : "s") + " logged</span></div>" +
+    '<div class="chips">' + [7, 14, 30, 90].map(r =>
+      '<button class="chip" data-range="' + r + '" aria-pressed="' + (range === r) + '">' + r + " days</button>").join("") + "</div>" +
+    '<div class="grid2" style="margin-top:13px">' +
+      tile(money(tot.cost), "Total food spend, CAD") +
+      tile(money(tot.cost / n), "Average a day") +
+      tile(r0(tot.kcal / n) + " kcal", "Average a day") +
+      tile(r1(tot.protein / n) + " g", "Protein a day") +
+    "</div></div>";
+
+  html += '<div class="card"><div class="card-head"><h2>Calories a day</h2><div class="sp"></div>' +
+    '<span class="hint">target ' + r0(S.targets.kcal) + "</span></div><div class=\"chart\">" +
+    '<div class="tline" style="bottom:' + (S.targets.kcal / maxK * 100 * 0.84) + '%"><b>target</b></div>' +
+    per.map((p, i) => {
+      const h = p.t.kcal / maxK * 100;
+      const show = range <= 14 || i % Math.ceil(range / 10) === 0;
+      return '<div class="cb' + (p.t.kcal > S.targets.kcal ? " ov" : "") + (i === per.length - 1 ? " last" : "") +
+        '" title="' + p.d + ": " + r0(p.t.kcal) + ' kcal"><i style="height:' + (h * 0.84) + '%"></i><u>' +
+        (show ? esc(parseISO(p.d).getDate() + "") : "") + "</u></div>";
+    }).join("") + "</div>" +
+    '<div class="legendrow"><span>' + esc(parseISO(days[0]).toLocaleDateString(undefined, { month: "short", day: "numeric" })) +
+      "</span><span>" + esc(parseISO(days[days.length - 1]).toLocaleDateString(undefined, { month: "short", day: "numeric" })) + "</span></div></div>";
+
+  const cp1000 = tot.kcal > 0 ? tot.cost / tot.kcal * 1000 : 0;
+  const cpP = tot.protein > 0 ? tot.cost / tot.protein * 100 : 0;
+  html += '<div class="card"><div class="card-head"><h2>What your food costs</h2></div>' +
+    '<div class="kv"><span>Per 1,000 calories</span><b style="color:var(--cost)">' + (tot.kcal ? money(cp1000) : "—") + "</b></div>" +
+    '<div class="kv"><span>Per 100 g protein</span><b style="color:var(--cost)">' + (tot.protein ? money(cpP) : "—") + "</b></div>" +
+    '<div class="kv"><span>Days over budget</span><b>' + logged.filter(p => p.t.cost > S.targets.budget).length + " of " + logged.length + "</b></div>" +
+    '<div class="kv"><span>Projected over 30 days</span><b style="color:var(--cost)">' + money(tot.cost / n * 30) + "</b></div></div>";
+
+  const spend = {};
+  for (const e of S.entries) {
+    if (!days.includes(e.date)) continue;
+    const f = FOODS[e.foodId]; if (!f) continue;
+    const o = entryTotals(e);
+    spend[f.name] = spend[f.name] || { cost: 0, kcal: 0, g: 0 };
+    spend[f.name].cost += o.cost; spend[f.name].kcal += o.kcal; spend[f.name].g += e.grams;
+  }
+  const top = Object.entries(spend).sort((a, b) => b[1].cost - a[1].cost).slice(0, 8);
+  html += '<div class="card flush"><div class="mealhead">Where the money went<div class="sp"></div><span>' + money(tot.cost) + "</span></div>";
+  html += top.length ? '<div class="rows">' + top.map(([name, v]) =>
+      '<div class="row"><div class="body"><b>' + esc(name) + "</b><small>" + gramsLabel(v.g) + " · " + r0(v.kcal) + " kcal</small></div>" +
+      '<div class="val"><b style="color:var(--cost)">' + money(v.cost) + "</b><small style=\"color:var(--ink-3)\">" +
+      (tot.cost ? Math.round(v.cost / tot.cost * 100) : 0) + "% of spend</small></div></div>").join("") + "</div>"
+    : '<div class="empty"><b>No spending recorded yet</b><p>Log a few days and this fills in.</p></div>';
+  html += "</div>";
+
+  html += '<div class="card"><div class="card-head"><h2>Daily targets</h2></div><div class="grid2">' +
+    [["kcal","Calories"],["protein","Protein g"],["carbs","Carbs g"],["fat","Fat g"],["budget","Budget C$"]]
+      .map(([k, l]) => '<div class="field"><label for="t-' + k + '">' + l + '</label><input type="number" id="t-' + k +
+        '" min="0" step="' + (k === "budget" ? "0.5" : "1") + '" value="' + S.targets[k] + '" data-target="' + k + '" inputmode="decimal"></div>').join("") +
+    "</div></div>";
+
+  html += '<div class="card"><div class="card-head"><h2>Your data</h2></div>' +
+    '<p class="hint" style="margin:0 0 11px">' + S.entries.length + " entries and " + S.custom.length +
+    " of your own foods live in this browser only. Copy a backup before clearing your history or switching phones.</p>" +
+    '<div class="grid2"><button class="btn ghost" data-act="export">Copy backup</button>' +
+      '<button class="btn ghost" data-act="import">Restore backup</button></div>' +
+    '<button class="btn ghost wide" style="margin-top:10px;color:var(--over)" data-act="wipe">Delete all my entries</button></div>';
+
+  html += '<p class="foot">Nutrition figures are approximate reference values for common forms of each food.<br>' +
+    "Prices are Canadian-dollar estimates — edit them in Pantry to match what you actually pay.</p>";
+  el.innerHTML = html;
+  el.querySelectorAll("[data-target]").forEach(inp => inp.addEventListener("change", () => {
+    S.targets[inp.dataset.target] = Math.max(0, +inp.value || 0); save(); renderInsights();
+  }));
+}
+const tile = (v, l) => '<div class="card" style="box-shadow:none;background:var(--surface-2)">' +
+  '<b style="display:block;font-family:var(--display);font-size:22px;letter-spacing:-.03em" class="num">' + v + "</b>" +
+  '<i style="font-style:normal;font-size:11.5px;color:var(--ink-3)">' + l + "</i></div>";
+
+/* ========== actions ========== */
+document.addEventListener("click", e => {
+  const t = e.target;
+  const dayBtn = t.closest("[data-day]");
+  if (dayBtn) { shiftDay(+dayBtn.dataset.day); renderToday(); return; }
+  const del = t.closest("[data-del]");
+  if (del) { S.entries = S.entries.filter(x => x.id !== del.dataset.del); save(); renderToday(); toast("Removed"); return; }
+  const delF = t.closest("[data-delfood]");
+  if (delF) {
+    const id = delF.dataset.delfood;
+    S.custom = S.custom.filter(c => c.id !== id); delete S.prices[id];
+    save(); reindex(); drawPantry(); toast("Food deleted"); return;
+  }
+  const foodBtn = t.closest("[data-food]");
+  if (foodBtn && !foodBtn.dataset.act) { openAmount(foodBtn.dataset.food); return; }
+  const recBtn = t.closest("[data-recipe]");
+  if (recBtn && !recBtn.dataset.act) { openRecipe(recBtn.dataset.recipe); return; }
+  const cu = t.closest("[data-cuisine]");
+  if (cu) { rFilter.cuisine = cu.dataset.cuisine; renderRecipes(); return; }
+  const tg = t.closest("[data-tag]");
+  if (tg) { rFilter.tag = tg.dataset.tag; renderRecipes(); return; }
+  const so = t.closest("[data-sort]");
+  if (so) { rFilter.sort = so.dataset.sort; renderRecipes(); return; }
+  const rg = t.closest("[data-range]");
+  if (rg) { range = +rg.dataset.range; renderInsights(); return; }
+  const bs = t.closest("[data-basis]");
+  if (bs) { S.body.basis = bs.dataset.basis; save(); renderPlan(); return; }
+  const pd = t.closest("[data-period]");
+  if (pd) { S.plan.days = +pd.dataset.period; save(); renderPlan(); return; }
+  const sg = t.closest("[data-sug]");
+  if (sg) {
+    const [kind, id] = sg.dataset.sug.split(/:(.+)/);
+    if (kind === "food") {
+      const f = FOODS[id]; if (!f) return;
+      S.entries.push(mkEntry(day, suggestMeal(), id, f.servingG || 100));
+      save(); go("today", true); toast(f.name + " added");
+    } else {
+      const r = SEED.recipes.find(x => x.id === id); if (!r) return;
+      const share = 1 / r.servings, meal = suggestMeal();
+      for (const i of r.ingredients) if (FOODS[i.food]) S.entries.push(mkEntry(day, meal, i.food, Math.round(i.grams * share * 10) / 10));
+      save(); go("today", true); toast("One serving of " + r.name + " logged");
+    }
+    return;
+  }
+
+  const act = t.closest("[data-act]"); if (!act) return;
+  const a = act.dataset.act;
+
+  if (a === "tab-log") go("log", true);
+  else if (a === "clear-migrated") { S.migrated = false; save(); renderToday(); }
+  else if (a === "unit") { S.body.unit = S.body.unit === "kg" ? "lb" : "kg"; save(); renderPlan(); }
+  else if (a === "use-protein") {
+    S.targets.protein = proteinAdvice().target; save(); renderPlan();
+    toast("Daily protein target set to " + S.targets.protein + " g");
+  }
+  else if (a === "make-plan" || a === "plan-again") {
+    if (a === "make-plan") {
+      S.plan.budget = Math.max(10, +document.getElementById("pb").value || 0);
+      S.plan.perDay = +document.getElementById("pm").value || 2;
+    }
+    // A prepped main should carry real protein, but a floor set straight from
+    // the daily target empties the pool. Aim for a solid meal, 20-38 g.
+    const floor = Math.min(35, Math.max(25, Math.round(S.targets.protein / 5)));
+    planResult = buildMealPlan({ budget: S.plan.budget, days: S.plan.days,
+                                 perDay: S.plan.perDay, minProtein: floor });
+    save(); renderPlan();
+  }
+  else if (a === "plan-list") {
+    const p = planResult;
+    if (!p || !p.ok) return;
+    openShoppingList(p.items.map(i => ({ recipe: i.x.r, multiplier: i.batches })),
+                     p.days + " days of meal prep");
+  }
+  else if (a === "open-picker") openRecipePicker();
+  else if (a === "scan") openScanner();
+  else if (a === "type-barcode") openManualBarcode();
+  else if (a === "lookup-barcode") runManualLookup();
+  else if (a === "lookup-typed") handleBarcode(act.dataset.code);
+  else if (a === "clear-samples") {
+    S.entries = S.entries.filter(x => !x.sample); save(); renderToday(); toast("Example entries cleared");
+  }
+  else if (a === "new-food") openNewFood();
+  else if (a === "confirm-add") {
+    const g = Math.max(1, +document.getElementById("amt").value || 0);
+    const meal = document.getElementById("meal").value;
+    S.entries.push(mkEntry(day, meal, act.dataset.food, g));
+    save(); closeSheet(); go("today", true); toast(FOODS[act.dataset.food].name + " added to " + meal.toLowerCase());
+  }
+  else if (a === "save-food") {
+    const name = document.getElementById("n-name").value.trim();
+    if (!name) { toast("Give the food a name first"); return; }
+    const v = id => Math.max(0, +document.getElementById("n-" + id).value || 0);
+    const bar = document.getElementById("n-bar").value.replace(/\D/g, "");
+    const f = {
+      id: "c" + Math.random().toString(36).slice(2, 10), name,
+      category: document.getElementById("n-cat").value,
+      kcal: v("kcal"), protein: v("protein"), carbs: v("carbs"), fat: v("fat"),
+      fiber: v("fiber"), sugar: v("sugar"), sodium: v("sodium"),
+      pricePerKg: v("price"), servingG: v("serving") || 100,
+      servingLabel: (v("serving") || 100) + " g serving"
+    };
+    if (bar) f.barcode = bar;
+    S.custom.push(f); save(); reindex(); closeSheet();
+    if (tab === "pantry") drawPantry(); else { logQuery = name; renderLog(); }
+    toast(name + " saved to your pantry");
+  }
+  else if (a === "reset-prices") {
+    S.prices = {}; save(); reindex(); drawPantry(); toast("Prices back to their starting estimates");
+  }
+  else if (a === "log-recipe") {
+    const r = SEED.recipes.find(x => x.id === act.dataset.recipe); if (!r) return;
+    const meal = suggestMeal(), f = 1 / r.servings;
+    for (const i of r.ingredients) if (FOODS[i.food]) S.entries.push(mkEntry(day, meal, i.food, Math.round(i.grams * f * 10) / 10));
+    save(); closeSheet(); go("today", true);
+    toast("One serving of " + r.name + " logged to " + meal.toLowerCase());
+  }
+  else if (a === "copy-list") {
+    const r = SEED.recipes.find(x => x.id === act.dataset.recipe); if (!r) return;
+    const f = sheetServings / r.servings;
+    let txt = r.name + " — " + sheetServings + " servings\n\n", total = 0;
+    for (const i of r.ingredients) {
+      const fd = FOODS[i.food], g = i.grams * f, c = fd ? (fd.pricePerKg || 0) * g / 1000 : 0;
+      total += c;
+      txt += "- " + (fd ? fd.name : i.food) + "  " + gramsLabel(g) + "  " + money(c) + "\n";
+    }
+    txt += "\nTotal " + money(total) + " · " + money(total / sheetServings) + " a serving";
+    copy(txt, "Shopping list copied");
+  }
+  else if (a === "export") copy(JSON.stringify({ app: "plate-and-price", exported: new Date().toISOString(), state: S }), "Backup copied to your clipboard");
+  else if (a === "import") {
+    sheet("Restore a backup", "Paste the JSON you copied earlier",
+      '<div class="field"><label for="imp">Backup</label><textarea id="imp" placeholder="{&quot;app&quot;:&quot;plate-and-price&quot;,...}"></textarea></div>' +
+      '<button class="btn wide" data-act="do-import">Replace everything with this</button>');
+  }
+  else if (a === "do-import") {
+    try {
+      const o = JSON.parse(document.getElementById("imp").value);
+      const st = o && o.state ? o.state : o;
+      if (!st || !Array.isArray(st.entries)) throw new Error("no entries");
+      S = Object.assign({}, DEFAULTS, st); save(); reindex(); closeSheet(); go("today", true);
+      toast("Restored " + S.entries.length + " entries");
+    } catch (err) { toast("That doesn't look like a backup from this app"); }
+  }
+  else if (a === "wipe") {
+    sheet("Delete all entries?", "Your own foods and prices stay. This cannot be undone.",
+      '<div class="grid2"><button class="btn ghost" data-close>Keep them</button>' +
+      '<button class="btn" style="background:var(--over);color:#fff" data-act="do-wipe">Delete everything</button></div>');
+  }
+  else if (a === "do-wipe") { S.entries = []; save(); closeSheet(); go("today", true); toast("All entries deleted"); }
+});
+
+function copy(text, okMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(okMsg)).catch(() => showText(text));
+  } else showText(text);
+}
+function showText(text) {
+  sheet("Copy this yourself", "Your browser blocked the clipboard",
+    '<div class="field"><label for="out">Select all and copy</label><textarea id="out" readonly>' + esc(text) + "</textarea></div>");
+  const ta = document.getElementById("out"); ta.focus(); ta.select();
+}
+
+document.getElementById("pantryBtn").addEventListener("click", () => go("pantry", true));
+document.getElementById("helpBtn").addEventListener("click", () => {
+  sheet("Plate & Price", "A food log that tracks what you eat and what it costs",
+    '<div class="card"><div class="card-head"><h2>How it works</h2></div>' +
+    '<div class="kv"><span>Foods in the library</span><b>' + SEED.foods.length + "</b></div>" +
+    '<div class="kv"><span>Recipes</span><b>' + SEED.recipes.length + "</b></div>" +
+    '<div class="kv"><span>Your own foods</span><b>' + S.custom.length + "</b></div>" +
+    '<div class="kv"><span>Entries logged</span><b>' + S.entries.length + "</b></div></div>" +
+    '<div class="card"><div class="card-head"><h2>Good to know</h2></div>' +
+    '<p class="hint" style="margin:0 0 9px">The library is halal: no pork and no alcohol anywhere in it, and no recipe calls for either. Meat assumes you are buying halal-certified.</p>' +
+    '<p class="hint" style="margin:0 0 9px">All prices are Canadian dollars. Every recipe gets its nutrition and its cost from the same pantry prices, so editing one price updates the whole book. Entries keep the price they were logged at, which is what makes the spending history honest.</p>' +
+    '<p class="hint" style="margin:0 0 9px">Add it to your home screen and it installs as an app, works offline, and keeps your log on the device.</p>' +
+    '<p class="hint" style="margin:0">Everything stays in this browser. Nothing is uploaded. Copy a backup from Insights before you switch devices.</p></div>');
+});
+
+/* ========== PLAN: protein target, meal-prep budget, shopping list ========== */
+
+/* Grams of protein per kg of bodyweight. These are the ranges used in sports
+   nutrition for healthy adults — general guidance, not medical advice. */
+const ACTIVITY = {
+  sedentary: { label: "Mostly sedentary", mid: 1.2, lo: 1.0, hi: 1.4,
+               note: "Enough to maintain muscle without training stress." },
+  active:    { label: "Active or cardio", mid: 1.6, lo: 1.4, hi: 1.8,
+               note: "Endurance work raises protein turnover." },
+  lifting:   { label: "Lifting, building", mid: 2.0, lo: 1.6, hi: 2.2,
+               note: "The range most muscle-gain research lands in." },
+  cutting:   { label: "Lifting, cutting", mid: 2.2, lo: 2.0, hi: 2.4,
+               note: "Higher intake protects muscle in a calorie deficit." }
+};
+
+function proteinAdvice() {
+  const b = S.body;
+  const kg = b.basis === "goal" && b.goalKg > 0 ? b.goalKg : b.weightKg;
+  const a = ACTIVITY[b.activity] || ACTIVITY.lifting;
+  return {
+    kg, a,
+    target: Math.round(kg * a.mid),
+    lo: Math.round(kg * a.lo),
+    hi: Math.round(kg * a.hi)
+  };
+}
+
+/* Everything that can be logged, costed per serving — foods and recipes together. */
+function suggestionPool() {
+  const out = [];
+  const EATABLE = ["Meat & seafood", "Eggs & dairy", "Plant protein", "Nuts & seeds", "Your foods", "Scanned"];
+  for (const f of allFoods()) {
+    if (!EATABLE.includes(f.category)) continue;
+    if (/\bdry\b/i.test(f.name)) continue;          // nobody eats a portion of dry lentils
+    const g = f.servingG || 100, s = scale(f, g);
+    if (s.protein >= 12 && s.cost > 0)
+      out.push({ kind: "food", id: f.id, name: f.name, grams: g,
+                 protein: s.protein, kcal: s.kcal, cost: s.cost, group: f.category });
+  }
+  for (const r of SEED.recipes) {
+    const t = recipeTotals(r).per;
+    if (t.protein >= 12 && t.cost > 0)
+      out.push({ kind: "recipe", id: r.id, name: r.name, grams: 0,
+                 protein: t.protein, kcal: t.kcal, cost: t.cost, group: r.cuisine });
+  }
+  for (const o of out) o.ppd = o.protein / o.cost;
+  return out;
+}
+
+/* Fill the day's remaining protein, cheapest-first, without repeating a group. */
+function closeTheGap(gap, budgetLeft) {
+  const pool = suggestionPool().sort((a, b) => b.ppd - a.ppd);
+  const picked = [], used = new Set();
+  let left = gap, spent = 0;
+  for (const o of pool) {
+    if (left <= 0 || picked.length >= 4) break;
+    if (used.has(o.group)) continue;
+    if (budgetLeft > 0 && spent + o.cost > budgetLeft) continue;
+    picked.push(o); used.add(o.group);
+    left -= o.protein; spent += o.cost;
+  }
+  return { picked, covered: gap - Math.max(left, 0), spent, short: Math.max(left, 0) };
+}
+
+/* Choose batches of make-ahead recipes that fit a budget and a protein floor.
+   Rounds: the first spreads across cuisines and main proteins for variety, later
+   ones top up from the best value until the servings are covered. */
+function buildMealPlan(opts) {
+  const { budget, days, perDay } = opts;
+  const need = days * perDay;
+
+  const base = SEED.recipes
+    .filter(r => r.tags.includes("meal-prep") || r.servings >= 4)
+    .map(r => {
+      const t = recipeTotals(r);
+      // Which ingredient supplies most of the protein — used to keep a plan
+      // from turning into seven days of chicken.
+      let main = null, best = 0;
+      for (const i of r.ingredients) {
+        const f = FOODS[i.food];
+        if (!f) continue;
+        const p = (f.protein || 0) * i.grams / 100;
+        if (p > best) { best = p; main = i.food; }
+      }
+      return { r, per: t.per, batchCost: t.total.cost, main };
+    });
+
+  // Too high a protein floor collapses the pool onto one ingredient. Step the
+  // floor down until there is a genuinely varied set to choose from.
+  let pool = [], floor = opts.minProtein;
+  for (const f of [opts.minProtein, 30, 25, 20, 0]) {
+    const candidate = base.filter(x => x.per.protein >= f && x.batchCost <= budget);
+    const mains = new Set(candidate.map(x => x.main)).size;
+    if ((candidate.length >= 6 && mains >= 4) || f === 0) { pool = candidate; floor = f; break; }
+  }
+  if (!pool.length) return { ok: false, reason: "no-recipes", need, budget, days, perDay, minProtein: opts.minProtein };
+  pool.sort((a, b) => (b.per.protein / b.per.cost) - (a.per.protein / a.per.cost));
+
+  const chosen = new Map();
+  const perCuisine = {}, perMain = {};
+  const maxBatches = Math.max(2, Math.ceil(need / 10));
+  let servings = 0, cost = 0, protein = 0, kcal = 0;
+
+  const take = x => {
+    const cur = chosen.get(x.r.id);
+    chosen.set(x.r.id, { x, batches: (cur?.batches || 0) + 1 });
+    if (!cur) {
+      perCuisine[x.r.cuisine] = (perCuisine[x.r.cuisine] || 0) + 1;
+      perMain[x.main] = (perMain[x.main] || 0) + 1;
+    }
+    servings += x.r.servings;
+    cost += x.batchCost;
+    protein += x.per.protein * x.r.servings;
+    kcal += x.per.kcal * x.r.servings;
+  };
+
+  for (let pass = 1; pass <= 12 && servings < need; pass++) {
+    let progress = false;
+    for (const x of pool) {
+      if (servings >= need) break;
+      const batches = chosen.get(x.r.id)?.batches || 0;
+      if (batches >= maxBatches) continue;
+      if (pass === 1) {
+        if (batches) continue;
+        if ((perCuisine[x.r.cuisine] || 0) >= 2) continue;
+        if ((perMain[x.main] || 0) >= 2) continue;
+      }
+      if (cost + x.batchCost > budget) continue;
+      take(x); progress = true;
+    }
+    if (!progress) break;
+  }
+
+  const items = [...chosen.values()].sort((a, b) => b.x.per.protein - a.x.per.protein);
+  return {
+    ok: items.length > 0, items, need, servings, cost, budget, days, perDay,
+    minProtein: floor, askedProtein: opts.minProtein, protein, kcal,
+    perServingCost: servings ? cost / servings : 0,
+    perServingProtein: servings ? protein / servings : 0,
+    shortServings: Math.max(0, need - servings),
+    spareServings: Math.max(0, servings - need)
+  };
+}
+
+/* Aggregate ingredients across several recipes into one list. */
+function aggregateList(entries) {
+  const totals = {};
+  for (const { recipe, multiplier } of entries) {
+    for (const i of recipe.ingredients) {
+      const f = FOODS[i.food];
+      if (!f) continue;
+      const g = i.grams * multiplier;
+      if (!totals[i.food]) totals[i.food] = { food: f, grams: 0, from: new Set() };
+      totals[i.food].grams += g;
+      totals[i.food].from.add(recipe.name);
+    }
+  }
+  const rows = Object.values(totals).map(t => ({
+    ...t, cost: (t.food.pricePerKg || 0) * t.grams / 1000, from: [...t.from]
+  }));
+  const order = c => { const i = CATS.indexOf(c); return i < 0 ? 99 : i; };
+  rows.sort((a, b) => order(a.food.category) - order(b.food.category) || a.food.name.localeCompare(b.food.name));
+  return { rows, total: rows.reduce((s, r) => s + r.cost, 0) };
+}
+
+let planResult = null;
+function renderPlan() {
+  const el = document.getElementById("v-plan");
+  const adv = proteinAdvice();
+  const today = S.entries.filter(e => e.date === day);
+  const t = sumTotals(today);
+  const gap = Math.max(0, S.targets.protein - t.protein);
+  const budgetLeft = Math.max(0, S.targets.budget - t.cost);
+  const b = S.body;
+  const p = S.plan;
+
+  let html = "";
+
+  /* ---- protein target ---- */
+  html += '<div class="card"><div class="card-head"><h2>How much protein you need</h2></div>' +
+    '<div class="grid2">' +
+      '<div class="field"><label for="bw">Bodyweight</label>' +
+        '<div style="display:flex;gap:6px"><input type="number" id="bw" min="25" max="300" step="0.5" value="' +
+          (b.unit === "lb" ? Math.round(b.weightKg * 2.2046 * 10) / 10 : b.weightKg) + '" inputmode="decimal">' +
+        '<button class="chip" data-act="unit" style="flex:none;padding:0 14px">' + b.unit + "</button></div></div>" +
+      '<div class="field"><label for="act">Training</label><select id="act">' +
+        Object.entries(ACTIVITY).map(([k, v]) =>
+          '<option value="' + k + '"' + (b.activity === k ? " selected" : "") + ">" + esc(v.label) + "</option>").join("") +
+      "</select></div></div>" +
+    '<div class="chips" style="margin-top:9px">' +
+      '<button class="chip" data-basis="current" aria-pressed="' + (b.basis !== "goal") + '">Use current weight</button>' +
+      '<button class="chip" data-basis="goal" aria-pressed="' + (b.basis === "goal") + '">Use a goal weight</button>' +
+      (b.basis === "goal"
+        ? '<input type="number" id="gw" value="' + (b.goalKg || Math.round(b.weightKg)) +
+          '" min="25" max="300" step="0.5" style="width:84px;flex:none" inputmode="decimal" aria-label="Goal weight in kg">'
+        : "") + "</div>" +
+    '<div class="card" style="box-shadow:none;background:var(--surface-2);margin-top:12px">' +
+      '<div style="display:flex;align-items:baseline;gap:8px">' +
+        '<b style="font-family:var(--display);font-size:30px;letter-spacing:-.03em" class="num">' + adv.target + "</b>" +
+        '<span style="font-size:13px;color:var(--ink-2)">g of protein a day</span></div>' +
+      '<p class="hint" style="margin:5px 0 0">A sensible band is ' + adv.lo + "–" + adv.hi + " g, from " +
+        adv.a.lo + "–" + adv.a.hi + " g per kg at " + esc(adv.a.label.toLowerCase()) + ". " + esc(adv.a.note) + "</p>" +
+      (S.targets.protein !== adv.target
+        ? '<button class="btn wide" style="margin-top:11px" data-act="use-protein">Set this as my daily target</button>'
+        : '<p class="hint" style="margin:7px 0 0;color:var(--accent)">This is your current daily target.</p>') +
+    "</div>" +
+    '<p class="hint" style="margin:10px 0 0">Worked out from bodyweight, which is the usual basis. If you are carrying a lot of extra fat, a goal weight gives a more realistic number. General guidance for healthy adults — if you have kidney trouble or any condition that affects protein, ask your doctor first.</p>' +
+    "</div>";
+
+  /* ---- today's gap ---- */
+  html += '<div class="card"><div class="card-head"><h2>Closing today’s gap</h2><div class="sp"></div>' +
+    '<span class="hint">' + Fmt0(t.protein) + " of " + Fmt0(S.targets.protein) + " g</span></div>";
+  if (gap <= 0) {
+    html += '<p class="hint" style="margin:0">You have hit your protein target for ' + esc(dayLabel(day).toLowerCase()) +
+      " — " + r1(t.protein) + " g logged. Nothing more needed.</p>";
+  } else {
+    const res = closeTheGap(gap, budgetLeft);
+    html += '<p class="hint" style="margin:0 0 11px">' + r0(gap) + " g short, with " + money(budgetLeft) +
+      " left in today’s budget. Cheapest ways to close it:</p>";
+    html += '<div class="rows" style="margin:0 -14px -14px">';
+    for (const o of res.picked) {
+      html += '<button class="row" data-sug="' + o.kind + ":" + esc(o.id) + '">' +
+        '<div class="body"><b>' + esc(o.name) + "</b><small>" +
+        (o.kind === "recipe" ? "1 serving" : gramsLabel(o.grams)) + " · " + r0(o.kcal) + " kcal · " +
+        r1(o.ppd) + " g protein per $</small></div>" +
+        '<div class="val"><b>+' + r0(o.protein) + " g</b><small>" + money(o.cost) + "</small></div></button>";
+    }
+    html += "</div>";
+    if (res.short > 0)
+      html += '<p class="hint" style="margin:11px 0 0">These four get you within ' + r0(res.short) +
+        " g. Add a scoop of whey or a tin of tuna to finish.</p>";
+  }
+  html += "</div>";
+
+  /* ---- meal-prep planner ---- */
+  html += '<div class="card"><div class="card-head"><h2>Meal-prep on a budget</h2></div>' +
+    '<div class="grid2">' +
+      '<div class="field"><label for="pb">Budget (CAD)</label><input type="number" id="pb" min="10" step="5" value="' +
+        p.budget + '" inputmode="decimal"></div>' +
+      '<div class="field"><label for="pm">Meals a day</label><select id="pm">' +
+        [1, 2, 3].map(n => '<option value="' + n + '"' + (p.perDay === n ? " selected" : "") + ">" + n + "</option>").join("") +
+      "</select></div></div>" +
+    '<div class="chips" style="margin-top:9px">' +
+      [[7, "This week"], [14, "Two weeks"], [30, "This month"]].map(([d, l]) =>
+        '<button class="chip" data-period="' + d + '" aria-pressed="' + (p.days === d) + '">' + l + "</button>").join("") +
+    "</div>" +
+    '<button class="btn wide" style="margin-top:12px" data-act="make-plan">Build a plan</button></div>';
+
+  if (planResult) html += planResultCard(planResult);
+
+  el.innerHTML = html;
+
+  const bw = document.getElementById("bw");
+  bw.addEventListener("change", () => {
+    const v = Math.max(25, +bw.value || 0);
+    S.body.weightKg = b.unit === "lb" ? Math.round(v / 2.2046 * 10) / 10 : v;
+    save(); renderPlan();
+  });
+  document.getElementById("act").addEventListener("change", e => {
+    S.body.activity = e.target.value; save(); renderPlan();
+  });
+  const gw = document.getElementById("gw");
+  if (gw) gw.addEventListener("change", () => {
+    S.body.goalKg = Math.max(25, +gw.value || 0); save(); renderPlan();
+  });
+}
+const Fmt0 = v => r0(v);
+
+function planResultCard(p) {
+  if (!p.ok) {
+    return '<div class="card"><div class="empty"><b>No plan fits that budget</b>' +
+      "<p>Nothing in the recipe book makes a full batch for " + money(p.budget) +
+      ". Try raising the budget or lowering the protein floor.</p></div></div>";
+  }
+  const pct = p.budget > 0 ? Math.min(100, p.cost / p.budget * 100) : 0;
+  let html = '<div class="card"><div class="card-head"><h2>Your plan</h2><div class="sp"></div>' +
+    '<span class="hint">' + p.days + " days · " + p.perDay + " a day</span></div>" +
+    '<div class="grid2">' +
+      '<div class="card" style="box-shadow:none;background:var(--surface-2)">' +
+        '<b style="display:block;font-family:var(--display);font-size:21px;color:var(--cost)" class="num">' +
+          money(p.cost) + "</b><i style=\"font-style:normal;font-size:11.5px;color:var(--ink-3)\">of " +
+          money(p.budget) + " CAD</i></div>" +
+      '<div class="card" style="box-shadow:none;background:var(--surface-2)">' +
+        '<b style="display:block;font-family:var(--display);font-size:21px" class="num">' + p.servings + "</b>" +
+        '<i style="font-style:normal;font-size:11.5px;color:var(--ink-3)">servings, need ' + p.need + "</i></div>" +
+    "</div>" +
+    '<div class="bar cost" style="margin-top:10px"><i style="width:' + pct + '%"></i></div>' +
+    '<p class="hint" style="margin:9px 0 0">Every meal here carries at least ' + r0(p.minProtein) +
+      " g of protein" +
+      (p.cost < p.budget ? ", and it leaves " + money(p.budget - p.cost) + " of the budget unspent" : "") +
+      (p.spareServings ? ". " + p.spareServings + " servings spare, since batches come whole" : "") + ".</p>" +
+    '<div class="minirow">' +
+      mini(money(p.perServingCost), "a serving") +
+      mini(r0(p.perServingProtein) + " g", "protein each") +
+      mini(r0(p.kcal / Math.max(p.servings, 1)), "kcal each") +
+    "</div></div>";
+
+  html += '<div class="card flush"><div class="mealhead">Cook these<div class="sp"></div><span>' +
+    p.items.reduce((s, i) => s + i.batches, 0) + " batches</span></div><div class=\"rows\">";
+  for (const { x, batches } of p.items) {
+    html += '<button class="row" data-recipe="' + esc(x.r.id) + '"><div class="body"><b>' +
+      (batches > 1 ? batches + " × " : "") + esc(x.r.name) + "</b><small>" +
+      (x.r.servings * batches) + " servings · " + x.r.minutes + " min · " + r0(x.per.protein) + " g protein each" +
+      "</small></div><div class=\"val\"><b style=\"color:var(--cost)\">" + money(x.batchCost * batches) +
+      "</b><small style=\"color:var(--ink-3)\">" + money(x.per.cost) + "/srv</small></div></button>";
+  }
+  html += "</div></div>";
+
+  if (p.shortServings > 0)
+    html += '<div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.3" r=".9" fill="currentColor" stroke="none"/></svg>' +
+      '<span class="sp">' + money(p.budget) + " covers " + p.servings + " of the " + p.need +
+      " servings you asked for. The rest is about " + money(p.perServingCost * p.shortServings) +
+      " more.</span></div>";
+
+  html += '<div class="grid2"><button class="btn" data-act="plan-list">Shopping list</button>' +
+    '<button class="btn ghost" data-act="plan-again">Build another</button></div>';
+  return html;
+}
+
+function openShoppingList(entries, title) {
+  if (!entries.length) { toast("Pick at least one recipe first"); return; }
+  const { rows, total } = aggregateList(entries);
+  let last = "", body = "";
+  for (const r of rows) {
+    if (r.food.category !== last) {
+      body += '<div class="srch-cat" style="margin:0 -14px">' + esc(r.food.category) + "</div>";
+      last = r.food.category;
+    }
+    body += '<div class="ing"><span>' + esc(r.food.name) +
+      (r.from.length > 1 ? '<br><small style="color:var(--ink-3);font-size:11px">' + esc(r.from.join(", ")) + "</small>" : "") +
+      "</span><s>" + gramsLabel(r.grams) + "</s><u>" + money(r.cost) + "</u></div>";
+  }
+  sheet("Shopping list", title,
+    '<div class="card">' + body +
+      '<div class="ing" style="border-top:1px solid var(--line);margin-top:4px">' +
+      '<span style="font-weight:600">Total</span><s></s><u style="font-weight:600">' + money(total) + " CAD</u></div></div>" +
+    '<p class="hint" style="margin:0">' + rows.length + " items across " + entries.length +
+      " recipe" + (entries.length === 1 ? "" : "s") + ". Quantities are what the recipes call for, not pack sizes.</p>" +
+    '<button class="btn wide" data-act="copy-aggregate">Copy the list</button>');
+  sheetEl.querySelector("[data-act=copy-aggregate]").addEventListener("click", () => {
+    let txt = title + "\n\n";
+    let c = "";
+    for (const r of rows) {
+      if (r.food.category !== c) { txt += "\n" + r.food.category.toUpperCase() + "\n"; c = r.food.category; }
+      txt += "- " + r.food.name + "  " + gramsLabel(r.grams) + "  " + money(r.cost) + "\n";
+    }
+    txt += "\nTotal " + money(total) + " CAD";
+    copy(txt, "Shopping list copied");
+  });
+}
+
+/* Manual multi-recipe picker, reached from the Recipes tab. */
+let listPick = {};
+function openRecipePicker() {
+  const draw = () => {
+    const chosen = Object.entries(listPick).filter(([, n]) => n > 0);
+    const entries = chosen.map(([id, n]) => ({
+      recipe: SEED.recipes.find(r => r.id === id), multiplier: n
+    })).filter(e => e.recipe);
+    const total = entries.length ? aggregateList(entries).total : 0;
+    const rows = SEED.recipes.slice().sort((a, b) => a.name.localeCompare(b.name)).map(r => {
+      const n = listPick[r.id] || 0;
+      const t = recipeTotals(r).per;
+      return '<div class="row"><div class="body"><b>' + esc(r.name) + "</b><small>" +
+        esc(r.cuisine) + " · " + r.servings + " servings · " + money(t.cost) + "/srv</small></div>" +
+        '<div class="stepper" style="flex:none"><button data-pick="' + esc(r.id) + '" data-d="-1" aria-label="One batch fewer of ' + esc(r.name) + '">−</button>' +
+        '<b class="num" style="min-width:34px">' + n + '</b>' +
+        '<button data-pick="' + esc(r.id) + '" data-d="1" aria-label="One batch more of ' + esc(r.name) + '">+</button></div></div>';
+    }).join("");
+    sheet("Build a shopping list", "Pick how many batches of each",
+      '<div class="card flush"><div class="scroller">' + rows + "</div></div>" +
+      '<button class="btn wide" data-act="picker-done"' + (entries.length ? "" : " disabled") + ">" +
+        (entries.length ? "See the list — " + money(total) + " CAD" : "Pick at least one recipe") + "</button>");
+    sheetEl.querySelectorAll("[data-pick]").forEach(btn => btn.addEventListener("click", () => {
+      const id = btn.dataset.pick;
+      listPick[id] = Math.max(0, Math.min(10, (listPick[id] || 0) + (+btn.dataset.d)));
+      draw();
+      sheetEl.querySelector(".scroller").scrollTop = 0;
+    }));
+    const done = sheetEl.querySelector("[data-act=picker-done]");
+    if (done) done.addEventListener("click", () => {
+      openShoppingList(entries, entries.length + " recipes");
+    });
+  };
+  draw();
+}
+
+/* ========== hosted-only: camera and Open Food Facts ========== */
+const CAN_DETECT = typeof window !== "undefined" && "BarcodeDetector" in window;
+
+/* ---- Open Food Facts ---- */
+
+async function lookupOFF(code) {
+  const url = "https://world.openfoodfacts.org/api/v2/product/" +
+    encodeURIComponent(code) + ".json?fields=product_name,brands,nutriments,serving_quantity";
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("http " + res.status);
+  const j = await res.json();
+  if (j.status !== 1 || !j.product) return null;
+
+  const p = j.product, n = p.nutriments || {};
+  const brand = p.brands ? String(p.brands).split(",")[0].trim() : "";
+  const name = [brand, p.product_name || ""].filter(Boolean).join(" ").trim();
+  if (!name) return null;
+
+  const num = v => { const x = parseFloat(v); return isFinite(x) && x > 0 ? x : 0; };
+  const servingG = num(p.serving_quantity) || 100;
+  return {
+    name, barcode: code, servingG,
+    kcal: num(n["energy-kcal_100g"]),
+    protein: num(n.proteins_100g),
+    carbs: num(n.carbohydrates_100g),
+    fat: num(n.fat_100g),
+    fiber: num(n.fiber_100g),
+    sugar: num(n.sugars_100g),
+    sodium: num(n.sodium_100g) * 1000   // Open Food Facts reports sodium in grams
+  };
+}
+
+function saveScannedProduct(p) {
+  const f = {
+    id: "off_" + p.barcode, name: p.name, category: "Scanned",
+    kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat,
+    fiber: p.fiber, sugar: p.sugar, sodium: p.sodium,
+    pricePerKg: 0, servingG: p.servingG,
+    servingLabel: Math.round(p.servingG) + " g serving", barcode: p.barcode
+  };
+  S.custom = S.custom.filter(c => c.id !== f.id);
+  S.custom.push(f);
+  save(); reindex();
+  return f;
+}
+
+/* Pantry first, then the network. A product you have scanned once works offline. */
+async function handleBarcode(code) {
+  const known = allFoods().find(f => f.barcode === code);
+  if (known) { closeSheet(); openAmount(known.id); return; }
+
+  sheet("Looking up " + code, "Asking Open Food Facts",
+    '<p class="hint" style="margin:0">One moment.</p>');
+  try {
+    const p = await lookupOFF(code);
+    if (!p) {
+      sheet("Nothing found for " + code, "Open Food Facts has no entry for it",
+        '<p class="hint" style="margin:0">Add it once by hand and this barcode will find it from then on, offline.</p>' +
+        '<button class="btn wide" data-act="new-food">Add it yourself</button>');
+      return;
+    }
+    const f = saveScannedProduct(p);
+    closeSheet();
+    openAmount(f.id);
+    toast(p.name + " saved — set its price in Pantry");
+  } catch (err) {
+    sheet("Couldn't reach Open Food Facts", "You are probably offline",
+      '<p class="hint" style="margin:0">Everything else keeps working without a connection. Try again later, or add the product by hand.</p>' +
+      '<button class="btn wide" data-act="new-food">Add it yourself</button>');
+  }
+}
+
+/* ---- camera ---- */
+
+let scanStream = null, scanTimer = null, scanStop = false;
+
+function stopScanner() {
+  scanStop = true;
+  clearTimeout(scanTimer); scanTimer = null;
+  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+}
+
+function makeDetector() {
+  const formats = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf"];
+  try { return new BarcodeDetector({ formats }); }
+  catch (e) { return new BarcodeDetector(); }   // older builds reject the list
+}
+
+async function openScanner() {
+  if (!CAN_DETECT || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    openManualBarcode();
+    return;
+  }
+  scanStop = false;
+  sheet("Scan a barcode", "Hold the barcode inside the frame",
+    '<div style="position:relative;border-radius:var(--r);overflow:hidden;background:#000;aspect-ratio:4/3">' +
+      '<video id="scanvid" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>' +
+      '<div style="position:absolute;inset:22% 8%;border:2px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 2000px rgba(0,0,0,.25)"></div>' +
+    "</div>" +
+    '<p class="hint" id="scanmsg" style="margin:0">Starting the camera.</p>' +
+    '<button class="btn ghost wide" data-act="type-barcode">Type the number instead</button>');
+
+  const vid = document.getElementById("scanvid");
+  const msg = document.getElementById("scanmsg");
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } }, audio: false
+    });
+    if (scanStop) { stopScanner(); return; }
+    vid.srcObject = scanStream;
+    await vid.play();
+    msg.textContent = "Looking for a barcode.";
+  } catch (e) {
+    msg.textContent = "The camera is blocked. Allow camera access in your browser, or type the number.";
+    return;
+  }
+
+  const detector = makeDetector();
+  const tick = async () => {
+    if (scanStop || !scrim.classList.contains("on")) { stopScanner(); return; }
+    try {
+      const found = await detector.detect(vid);
+      const hit = found.find(c => c.rawValue && /^\d{6,}$/.test(c.rawValue.trim()));
+      if (hit) {
+        stopScanner();
+        if (navigator.vibrate) navigator.vibrate(40);
+        handleBarcode(hit.rawValue.trim());
+        return;
+      }
+    } catch (e) { /* a frame that would not decode; keep going */ }
+    scanTimer = setTimeout(tick, 180);
+  };
+  tick();
+}
+
+function openManualBarcode() {
+  sheet("Type a barcode",
+    CAN_DETECT ? "Enter the digits under the barcode"
+               : "Live scanning needs the Barcode Detection API — Chrome or Edge have it, Safari does not yet",
+    '<div class="field"><label for="bc">Barcode number</label>' +
+      '<input type="text" id="bc" inputmode="numeric" autocomplete="off" placeholder="0123456789012"></div>' +
+    '<button class="btn wide" data-act="lookup-barcode">Look it up</button>');
+  const el = document.getElementById("bc");
+  el.focus();
+  el.addEventListener("keydown", e => { if (e.key === "Enter") runManualLookup(); });
+}
+
+function runManualLookup() {
+  const el = document.getElementById("bc");
+  const code = (el ? el.value : "").replace(/\D/g, "");
+  if (code.length < 6) { toast("That doesn't look like a barcode"); return; }
+  handleBarcode(code);
+}
+
+/* ========== start ========== */
+go(location.hash.slice(1) || "today", false);
+</script>
+<script>
+  if ("serviceWorker" in navigator) {
+    addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+</script>
+</body>
+</html>
