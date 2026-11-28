@@ -1,6 +1,6 @@
 /* Offline shell. Bump CACHE whenever index.html or data.js changes,
    otherwise returning visitors keep the old copy. */
-const CACHE = "plate-and-price-v2";
+const CACHE = "plate-and-price-v3";
 const SHELL = [
   "./",
   "./index.html",
@@ -42,6 +42,6 @@ self.addEventListener("fetch", event => {
         caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
       }
       return res;
-    }).catch(() => caches.match("./index.html")))
+    }).catch(() => req.mode === "navigate" ? caches.match("./index.html") : Response.error()));
   );
 });
