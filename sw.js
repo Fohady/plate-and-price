@@ -42,6 +42,6 @@ self.addEventListener("fetch", event => {
         caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
       }
       return res;
-    }).catch(() => req.mode === "navigate" ? caches.match("./index.html") : Response.error()));
+    }).catch(() => req.mode === "navigate" ? caches.match("./index.html") : Response.error()))
   );
 });

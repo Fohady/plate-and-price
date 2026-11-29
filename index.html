@@ -310,6 +310,7 @@ const DEFAULTS = {
   targets: { kcal: 2200, protein: 140, carbs: 250, fat: 75, budget: 21 },
   body: { weightKg: 75, unit: "kg", activity: "lifting", basis: "current", goalKg: 0 },
   plan: { budget: 120, days: 7, perDay: 2 },
+  recipes: [],
   seeded: false, migrated: false
 };
 const LS = "plate-and-price-v1";
@@ -336,6 +337,7 @@ function migrate(s) {
   }
   if (!s.body) s.body = JSON.parse(JSON.stringify(DEFAULTS.body));
   if (!s.plan) s.plan = JSON.parse(JSON.stringify(DEFAULTS.plan));
+  if (!Array.isArray(s.recipes)) s.recipes = [];
   return s;
 }
 function save() {
@@ -353,6 +355,7 @@ function reindex() {
 }
 reindex();
 const allFoods = () => Object.values(FOODS);
+const allRecipes = () => SEED.recipes.concat(S.recipes || []);
 const CATS = ["Meat & seafood","Eggs & dairy","Plant protein","Nuts & seeds","Grains & starches","Vegetables","Fruit","Fats & oils","Pantry & sauces","Herbs & spices","Your foods"];
 
 /* ========== maths ========== */
@@ -623,7 +626,8 @@ function drawResults() {
 }
 function foodRow(f) {
   const s = scale(f, f.servingG || 100);
-  return '<button class="row" data-food="' + esc(f.id) + '"><div class="body"><b>' + esc(f.name) + "</b><small>" +
+  return '<button class="row" data-food="' + esc(f.id) + '"><div class="body"><b>' + esc(f.name) +
+    (f.estimated ? ' <span class="tag" style="vertical-align:1px">est</span>' : "") + "</b><small>" +
     esc(f.servingLabel || "100 g") + " · " + r0(s.kcal) + " kcal · " + r1(s.protein) + " g protein</small></div>" +
     '<div class="val"><b>' + money(s.cost) + '</b><small>' + money(f.pricePerKg) + "/kg</small></div></button>";
 }
@@ -667,11 +671,11 @@ function suggestMeal() {
 let rFilter = { cuisine: "All", tag: "All", q: "", sort: "name" };
 function renderRecipes() {
   const el = document.getElementById("v-recipes");
-  const cuisines = ["All"].concat([...new Set(SEED.recipes.map(r => r.cuisine))].sort());
-  const tags = ["All"].concat([...new Set(SEED.recipes.flatMap(r => r.tags))].sort());
+  const cuisines = ["All"].concat([...new Set(allRecipes().map(r => r.cuisine))].sort());
+  const tags = ["All"].concat([...new Set(allRecipes().flatMap(r => r.tags))].sort());
   el.innerHTML =
     '<div class="card"><div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
-      '<input type="search" id="rq" placeholder="Search ' + SEED.recipes.length + ' recipes or an ingredient" value="' + esc(rFilter.q) + '" autocomplete="off"></div>' +
+      '<input type="search" id="rq" placeholder="Search ' + allRecipes().length + ' recipes or an ingredient" value="' + esc(rFilter.q) + '" autocomplete="off"></div>' +
     '<div class="chips" style="margin-top:10px">' + cuisines.map(c =>
       '<button class="chip" data-cuisine="' + esc(c) + '" aria-pressed="' + (rFilter.cuisine === c) + '">' + esc(c) + "</button>").join("") + "</div>" +
     '<div class="chips" style="margin-top:7px">' + tags.map(t =>
@@ -686,7 +690,7 @@ function renderRecipes() {
 function drawRecipes() {
   const box = document.getElementById("rlist"); if (!box) return;
   const ql = rFilter.q.trim().toLowerCase();
-  let list = SEED.recipes.filter(r => {
+  let list = allRecipes().filter(r => {
     if (rFilter.cuisine !== "All" && r.cuisine !== rFilter.cuisine) return false;
     if (rFilter.tag !== "All" && !r.tags.includes(rFilter.tag)) return false;
     if (!ql) return true;
@@ -717,7 +721,7 @@ function drawRecipes() {
 }
 let sheetServings = 0;
 function openRecipe(id) {
-  const r = SEED.recipes.find(x => x.id === id); if (!r) return;
+  const r = allRecipes().find(x => x.id === id); if (!r) return;
   sheetServings = r.servings;
   drawRecipeSheet(r);
 }
@@ -764,7 +768,8 @@ function renderPantry() {
     '<div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
       '<input type="search" id="pq" placeholder="Search your pantry" value="' + esc(pq) + '" autocomplete="off"></div>' +
     '<div class="grid2" style="margin-top:11px"><button class="btn" data-act="new-food">Add your own food</button>' +
-      '<button class="btn ghost" data-act="reset-prices">Reset prices</button></div></div>' +
+      '<button class="btn ghost" data-act="paste-import">Paste an import</button></div>' +
+    '<button class="btn ghost wide" style="margin-top:10px" data-act="reset-prices">Reset prices to the built-in estimates</button></div>' +
     '<div class="card flush"><div class="scroller" id="plist"></div></div>';
   document.getElementById("pq").addEventListener("input", e => { pq = e.target.value; drawPantry(); });
   drawPantry();
@@ -937,7 +942,7 @@ document.addEventListener("click", e => {
       S.entries.push(mkEntry(day, suggestMeal(), id, f.servingG || 100));
       save(); go("today", true); toast(f.name + " added");
     } else {
-      const r = SEED.recipes.find(x => x.id === id); if (!r) return;
+      const r = allRecipes().find(x => x.id === id); if (!r) return;
       const share = 1 / r.servings, meal = suggestMeal();
       for (const i of r.ingredients) if (FOODS[i.food]) S.entries.push(mkEntry(day, meal, i.food, Math.round(i.grams * share * 10) / 10));
       save(); go("today", true); toast("One serving of " + r.name + " logged");
@@ -978,6 +983,35 @@ document.addEventListener("click", e => {
   else if (a === "type-barcode") openManualBarcode();
   else if (a === "lookup-barcode") runManualLookup();
   else if (a === "lookup-typed") handleBarcode(act.dataset.code);
+  else if (a === "paste-import") openPasteImport();
+  else if (a === "do-paste-import") {
+    const payload = parsePayload(document.getElementById("imp2").value);
+    if (!payload) { toast("That isn't an import link or a food in JSON"); return; }
+    reviewImport(payload);
+  }
+  else if (a === "import-save" || a === "import-log") {
+    const f = pendingImport && pendingImport.food; if (!f) return;
+    S.custom = S.custom.filter(c => c.id !== f.id);
+    S.custom.push(f); save(); reindex();
+    if (a === "import-log") {
+      S.entries.push(mkEntry(day, suggestMeal(), f.id, f.servingG));
+      save(); closeSheet(); go("today", true);
+      toast(f.name + " logged");
+    } else {
+      closeSheet(); go("pantry", true);
+      toast(f.name + " saved to your pantry");
+    }
+    pendingImport = null;
+  }
+  else if (a === "import-recipe") {
+    const r = pendingImport && pendingImport.recipe; if (!r) return;
+    S.recipes = (S.recipes || []).filter(x => x.id !== r.id);
+    S.recipes.push(r); save(); closeSheet();
+    rFilter = { cuisine: "All", tag: "All", q: r.name, sort: "name" };
+    go("recipes", true);
+    toast(r.name + " added to your recipes");
+    pendingImport = null;
+  }
   else if (a === "clear-samples") {
     S.entries = S.entries.filter(x => !x.sample); save(); renderToday(); toast("Example entries cleared");
   }
@@ -1010,14 +1044,14 @@ document.addEventListener("click", e => {
     S.prices = {}; save(); reindex(); drawPantry(); toast("Prices back to their starting estimates");
   }
   else if (a === "log-recipe") {
-    const r = SEED.recipes.find(x => x.id === act.dataset.recipe); if (!r) return;
+    const r = allRecipes().find(x => x.id === act.dataset.recipe); if (!r) return;
     const meal = suggestMeal(), f = 1 / r.servings;
     for (const i of r.ingredients) if (FOODS[i.food]) S.entries.push(mkEntry(day, meal, i.food, Math.round(i.grams * f * 10) / 10));
     save(); closeSheet(); go("today", true);
     toast("One serving of " + r.name + " logged to " + meal.toLowerCase());
   }
   else if (a === "copy-list") {
-    const r = SEED.recipes.find(x => x.id === act.dataset.recipe); if (!r) return;
+    const r = allRecipes().find(x => x.id === act.dataset.recipe); if (!r) return;
     const f = sheetServings / r.servings;
     let txt = r.name + " — " + sheetServings + " servings\n\n", total = 0;
     for (const i of r.ingredients) {
@@ -1067,7 +1101,7 @@ document.getElementById("helpBtn").addEventListener("click", () => {
   sheet("Plate & Price", "A food log that tracks what you eat and what it costs",
     '<div class="card"><div class="card-head"><h2>How it works</h2></div>' +
     '<div class="kv"><span>Foods in the library</span><b>' + SEED.foods.length + "</b></div>" +
-    '<div class="kv"><span>Recipes</span><b>' + SEED.recipes.length + "</b></div>" +
+    '<div class="kv"><span>Recipes</span><b>' + allRecipes().length + "</b></div>" +
     '<div class="kv"><span>Your own foods</span><b>' + S.custom.length + "</b></div>" +
     '<div class="kv"><span>Entries logged</span><b>' + S.entries.length + "</b></div></div>" +
     '<div class="card"><div class="card-head"><h2>Good to know</h2></div>' +
@@ -1116,7 +1150,7 @@ function suggestionPool() {
       out.push({ kind: "food", id: f.id, name: f.name, grams: g,
                  protein: s.protein, kcal: s.kcal, cost: s.cost, group: f.category });
   }
-  for (const r of SEED.recipes) {
+  for (const r of allRecipes()) {
     const t = recipeTotals(r).per;
     if (t.protein >= 12 && t.cost > 0)
       out.push({ kind: "recipe", id: r.id, name: r.name, grams: 0,
@@ -1148,7 +1182,7 @@ function buildMealPlan(opts) {
   const { budget, days, perDay } = opts;
   const need = days * perDay;
 
-  const base = SEED.recipes
+  const base = allRecipes()
     .filter(r => r.tags.includes("meal-prep") || r.servings >= 4)
     .map(r => {
       const t = recipeTotals(r);
@@ -1434,10 +1468,10 @@ function openRecipePicker() {
   const draw = () => {
     const chosen = Object.entries(listPick).filter(([, n]) => n > 0);
     const entries = chosen.map(([id, n]) => ({
-      recipe: SEED.recipes.find(r => r.id === id), multiplier: n
+      recipe: allRecipes().find(r => r.id === id), multiplier: n
     })).filter(e => e.recipe);
     const total = entries.length ? aggregateList(entries).total : 0;
-    const rows = SEED.recipes.slice().sort((a, b) => a.name.localeCompare(b.name)).map(r => {
+    const rows = allRecipes().slice().sort((a, b) => a.name.localeCompare(b.name)).map(r => {
       const n = listPick[r.id] || 0;
       const t = recipeTotals(r).per;
       return '<div class="row"><div class="body"><b>' + esc(r.name) + "</b><small>" +
@@ -1462,6 +1496,140 @@ function openRecipePicker() {
     });
   };
   draw();
+}
+
+/* ========== importing things worked out elsewhere ==========
+   A food or recipe arrives either as a tap-on-a-link (#import=<base64url>)
+   or pasted as JSON. Anything that comes in this way is marked estimated
+   unless it says otherwise, because a guessed number sitting unlabelled in
+   a cost and protein ledger is worse than no number. */
+
+function b64urlDecode(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  return decodeURIComponent(escape(atob(s)));
+}
+
+function parsePayload(text) {
+  const raw = text.trim();
+  if (!raw) return null;
+  let json = raw;
+  if (!raw.startsWith("{")) {
+    const m = raw.match(/[#?&]import=([A-Za-z0-9\-_]+)/) || [null, raw];
+    try { json = b64urlDecode(m[1]); } catch (e) { return null; }
+  }
+  try {
+    const o = JSON.parse(json);
+    return (o && (o.food || o.recipe)) ? o : null;
+  } catch (e) { return null; }
+}
+
+const NUTKEYS = ["kcal", "protein", "carbs", "fat", "fiber", "sugar", "sodium"];
+
+/* Never trust the shape of something that arrived in a URL. */
+function cleanFood(f) {
+  const num = (v, max) => {
+    const x = parseFloat(v);
+    return isFinite(x) && x >= 0 ? Math.min(x, max) : 0;
+  };
+  const out = {
+    id: "imp_" + (String(f.id || f.name || Math.random()).replace(/\W+/g, "_").slice(0, 32).toLowerCase()),
+    name: String(f.name || "Imported food").slice(0, 80),
+    category: String(f.category || "Your foods").slice(0, 40),
+    pricePerKg: num(f.pricePerKg, 10000),
+    servingG: num(f.servingG, 5000) || 100,
+    estimated: f.estimated === false ? false : true
+  };
+  for (const k of NUTKEYS) out[k] = num(f[k], k === "sodium" ? 100000 : 1000);
+  out.servingLabel = String(f.servingLabel || (Math.round(out.servingG) + " g serving")).slice(0, 48);
+  if (f.barcode) out.barcode = String(f.barcode).replace(/\D/g, "").slice(0, 20);
+  if (f.note) out.note = String(f.note).slice(0, 300);
+  if (!CATS.includes(out.category) && out.category !== "Scanned") out.category = "Your foods";
+  return out;
+}
+
+function cleanRecipe(r) {
+  const ings = (Array.isArray(r.ingredients) ? r.ingredients : [])
+    .map(i => ({ food: String(i.food || ""), grams: Math.max(0, Math.min(parseFloat(i.grams) || 0, 20000)) }))
+    .filter(i => FOODS[i.food] && i.grams > 0);
+  return {
+    id: "imp_" + String(r.id || r.name || Math.random()).replace(/\W+/g, "_").slice(0, 32).toLowerCase(),
+    name: String(r.name || "Imported recipe").slice(0, 80),
+    cuisine: String(r.cuisine || "Imported").slice(0, 30),
+    servings: Math.max(1, Math.min(parseInt(r.servings) || 1, 40)),
+    minutes: Math.max(0, Math.min(parseInt(r.minutes) || 0, 600)),
+    tags: (Array.isArray(r.tags) ? r.tags : []).slice(0, 8).map(t => String(t).slice(0, 24)),
+    ingredients: ings,
+    steps: (Array.isArray(r.steps) ? r.steps : []).slice(0, 25).map(s => String(s).slice(0, 600)),
+    imported: true,
+    missing: (Array.isArray(r.ingredients) ? r.ingredients.length : 0) - ings.length
+  };
+}
+
+/* Show what arrived and let it be corrected before it lands anywhere. */
+function reviewImport(payload) {
+  if (payload.food) {
+    const f = cleanFood(payload.food);
+    const s = scale(f, f.servingG);
+    sheet(f.name, (f.estimated ? "Estimated" : "From a label") + " · " + f.servingLabel,
+      (f.note ? '<div class="notice"><span class="sp">' + esc(f.note) + "</span></div>" : "") +
+      '<div class="card">' +
+        '<div class="kv"><span>Calories</span><b>' + r0(s.kcal) + " kcal</b></div>" +
+        '<div class="kv"><span>Protein / carbs / fat</span><b>' + r1(s.protein) + " / " + r1(s.carbs) + " / " + r1(s.fat) + " g</b></div>" +
+        '<div class="kv"><span>Fiber / sugar</span><b>' + r1(s.fiber) + " / " + r1(s.sugar) + " g</b></div>" +
+        '<div class="kv"><span>Sodium</span><b>' + r0(s.sodium) + " mg</b></div>" +
+        '<div class="kv"><span>Cost</span><b style="color:var(--cost)">' + money(s.cost) + "</b></div>" +
+      "</div>" +
+      (f.estimated
+        ? '<p class="hint" style="margin:0">These are estimates, not a label. They will show as estimated wherever they appear, and you can correct any of them in Pantry afterwards.</p>'
+        : "") +
+      '<div class="grid2"><button class="btn" data-act="import-log">Add to ' + esc(dayLabel(day).toLowerCase()) + "</button>" +
+        '<button class="btn ghost" data-act="import-save">Pantry only</button></div>');
+    pendingImport = { kind: "food", food: f };
+    return;
+  }
+
+  const r = cleanRecipe(payload.recipe);
+  const t = recipeTotals(r).per;
+  sheet(r.name, r.cuisine + " · " + r.servings + " servings" + (r.minutes ? " · " + r.minutes + " min" : ""),
+    (r.missing > 0
+      ? '<div class="notice"><span class="sp">' + r.missing + " ingredient" + (r.missing === 1 ? "" : "s") +
+        " could not be matched to your pantry and were dropped, so the figures below are low.</span></div>"
+      : "") +
+    '<div class="card">' +
+      '<div class="kv"><span>Per serving</span><b>' + r0(t.kcal) + " kcal</b></div>" +
+      '<div class="kv"><span>Protein / carbs / fat</span><b>' + r1(t.protein) + " / " + r1(t.carbs) + " / " + r1(t.fat) + " g</b></div>" +
+      '<div class="kv"><span>Cost</span><b style="color:var(--cost)">' + money(t.cost) + "</b></div>" +
+    "</div>" +
+    '<div class="card">' + r.ingredients.map(i =>
+      '<div class="ing"><span>' + esc(FOODS[i.food].name) + "</span><s>" + gramsLabel(i.grams) +
+      "</s><u>" + money((FOODS[i.food].pricePerKg || 0) * i.grams / 1000) + "</u></div>").join("") + "</div>" +
+    (r.steps.length
+      ? '<div class="card"><ol class="steps">' + r.steps.map(s => "<li>" + esc(s) + "</li>").join("") + "</ol></div>"
+      : "") +
+    '<button class="btn wide" data-act="import-recipe">Add to my recipes</button>');
+  pendingImport = { kind: "recipe", recipe: r };
+}
+
+let pendingImport = null;
+
+function openPasteImport() {
+  sheet("Paste an import", "A link or the JSON behind it",
+    '<div class="field"><label for="imp2">Paste here</label>' +
+      '<textarea id="imp2" placeholder="https://…/#import=eyJmb29kIjp7…  or  {&quot;food&quot;:{…}}"></textarea></div>' +
+    '<button class="btn wide" data-act="do-paste-import">Review it</button>' +
+    '<p class="hint" style="margin:0">This adds one food or one recipe. To restore a whole backup, use Insights instead.</p>');
+}
+
+/* A link lands here on load, before the tab router sees the hash. */
+function consumeImportHash() {
+  const h = location.hash || "";
+  if (!h.startsWith("#import=")) return false;
+  const payload = parsePayload(h);
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!payload) { toast("That import link is damaged"); return false; }
+  setTimeout(() => reviewImport(payload), 60);
+  return true;
 }
 
 /* ========== hosted-only: camera and Open Food Facts ========== */
@@ -1620,7 +1788,8 @@ function runManualLookup() {
 }
 
 /* ========== start ========== */
-go(location.hash.slice(1) || "today", false);
+const arrivedWithImport = consumeImportHash();
+go(arrivedWithImport ? "today" : (location.hash.slice(1) || "today"), false);
 </script>
 <script>
   if ("serviceWorker" in navigator) {

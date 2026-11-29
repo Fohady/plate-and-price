@@ -59,6 +59,38 @@ Live camera scanning uses the browser's Barcode Detection API: Chrome and Edge h
 **Safari does not yet**, so on iPhone you get a field to type the digits into and the
 lookup still works. The camera needs https, which GitHub Pages gives you.
 
+## Importing a food or a recipe
+
+Restaurant meals have no reliable nutrition data — Shelby's, for instance, publishes a
+menu but no nutrition panel, and generic "shawarma" figures online range from 428 to
+1390 calories. So rather than guess in-app, anything worked out elsewhere comes in
+through an import.
+
+Two ways in:
+
+- **A link.** Open `…/#import=<base64url>` and the app shows what arrived, costed and
+  broken down, before anything is saved.
+- **Paste.** Pantry → *Paste an import*, and drop in either the link or the raw JSON.
+
+Shape:
+
+```json
+{ "food": { "name": "Shelby's Chicken Shawarma Wrap", "category": "Your foods",
+            "kcal": 175, "protein": 11.3, "carbs": 16.3, "fat": 7.0,
+            "fiber": 1.3, "sugar": 1.3, "sodium": 375,
+            "servingG": 400, "servingLabel": "1 wrap", "pricePerKg": 37.50,
+            "estimated": true, "note": "what was assumed" } }
+```
+
+Nutrition is **per 100 g**, same as everywhere else in the app; `servingG` is how big one
+portion is. For a recipe, send `{ "recipe": { … } }` with `ingredients` as
+`{ "food": "<id from data.js>", "grams": N }` — unmatched IDs are dropped and reported
+rather than silently zeroed.
+
+Imports are marked **estimated** unless `"estimated": false`, and carry that tag wherever
+they appear. Everything is clamped and sanitised on the way in, because a URL is
+untrusted input.
+
 ## Running it
 
 Clone and open `index.html` — that is the whole thing. It works from `file://` too,
@@ -95,7 +127,7 @@ folder untouched.
 Without `gh`, create the repo on github.com and:
 
 ```sh
-git remote add origin git@github.com:fohady/plate-and-price.git
+git remote add origin https://github.com/Fohady/plate-and-price.git
 git push -u origin main
 ```
 
